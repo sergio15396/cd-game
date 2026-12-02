@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CyberDungeon · Juego</title>
+  <meta name="description" content="Juego de tablero cyberpunk por turnos para hasta tres jugadores: explora el complejo, vence a sus monstruos y sal con el botín.">
+  <meta name="theme-color" content="#0d0e1d">
+  <link rel="icon" type="image/png" href="favicon/favicon-96x96.png?v=2" sizes="96x96">
+  <link rel="icon" type="image/svg+xml" href="favicon/favicon.svg?v=2">
+  <link rel="shortcut icon" href="favicon/favicon.ico?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="favicon/apple-touch-icon.png?v=2">
+  <link rel="manifest" href="favicon/site.webmanifest">
+  <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/game.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+  <canvas class="stage" id="stage" aria-hidden="true"></canvas>
+  <div class="stage-scrim" aria-hidden="true"></div>
+
+  <!-- Barra superior común: marca, música y salida -->
+  <header class="top">
+    <a class="wordmark" href="./" aria-label="CyberDungeon, volver al inicio">CyberDungeon</a>
+    <div class="top__tools">
+      <div class="sound" data-src="audio/cyberdungeon-theme.mp3?v=3">
+        <button type="button" class="icon-btn sound__toggle" aria-pressed="false" aria-label="Activar música">
+          <svg class="sound__on" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <svg class="sound__off" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="m16.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <div class="sound__panel" id="soundPanel">
+          <button type="button" class="btn btn--quiet sound__mute">Activar</button>
+          <input class="sound__vol" type="range" min="0" max="100" value="20" aria-label="Volumen de la música">
+        </div>
+      </div>
+      <button type="button" class="btn btn--quiet" id="leaveBtn" hidden>Salir</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Portada -->
+    <section class="screen screen--title" id="scr-title" aria-labelledby="title-h">
+      <div class="title__card">
+        <h1 id="title-h"><span>Saquea el</span> <span>complejo</span></h1>
+        <p class="title__lead">Hasta tres operativos, un complejo lleno de monstruos y un único botín.</p>
+        <form class="title__form" id="nameForm" autocomplete="off">
+          <label class="field">
+            <span class="field__label">Tu nombre de operativo</span>
+            <input class="field__input" id="playerName" name="name" maxlength="18" required placeholder="Por ejemplo, Nyx">
+          </label>
+          <div class="title__actions">
+            <button type="submit" class="btn btn--big" data-mode="create">Crear sala en línea</button>
+            <button type="button" class="btn btn--big btn--quiet" data-mode="join">Unirme con código</button>
+          </div>
+          <div class="join" id="joinBox" hidden>
+            <label class="field">
+              <span class="field__label">Código de la sala</span>
+              <input class="field__input field__input--code" id="joinCode" maxlength="6" inputmode="text" autocapitalize="characters" placeholder="ABC123">
+            </label>
+            <button type="button" class="btn" id="joinBtn">Entrar</button>
+          </div>
+          <p class="title__local">¿Todos en el mismo dispositivo? <button type="button" class="textlink" data-mode="local">Partida local</button></p>
+          <p class="form-error" id="titleError" role="alert"></p>
+        </form>
+      </div>
+      <p class="title__web"><a class="textlink" href="https://sergio15396.github.io/cd-web/" target="_blank" rel="noopener">Reglas y web oficial</a></p>
+    </section>
+
+    <!-- 2. Sala: código, jugadores y elección de operativo -->
+    <section class="screen screen--lobby" id="scr-lobby" aria-labelledby="lobby-h" hidden>
+      <div class="lobby">
+        <header class="lobby__head">
+          <h2 id="lobby-h">Elige operativo</h2>
+          <div class="code" id="roomCodeBox" hidden>
+            <span class="code__label">Código de sala</span>
+            <button type="button" class="code__value" id="roomCode" aria-label="Copiar código de sala">------</button>
+          </div>
+        </header>
+        <div class="picks" id="picks" role="radiogroup" aria-label="Operativos"></div>
+        <div class="seats" id="seats"></div>
+        <div class="lobby__foot">
+          <p class="lobby__hint" id="lobbyHint" aria-live="polite"></p>
+          <button type="button" class="btn btn--big" id="startBtn" disabled>Empezar partida</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Partida -->
+    <section class="screen screen--game" id="scr-game" aria-label="Partida" hidden>
+      <div class="turn" id="turnBox" aria-live="polite">
+        <span class="turn__name" id="turnName"></span>
+        <span class="turn__moves" id="turnMoves"></span>
+      </div>
+      <div class="actions">
+        <button type="button" class="icon-btn" id="centerBtn" aria-label="Centrar en tu ficha">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="btn" id="endTurnBtn" disabled>Terminar turno</button>
+      </div>
+      <ol class="players" id="players" aria-label="Operativos"></ol>
+      <div class="log" id="logBox">
+        <button type="button" class="log__toggle" id="logToggle" aria-expanded="false" aria-controls="logList">Registro</button>
+        <ol class="log__list" id="logList"></ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- Combate contra una sala -->
+  <dialog class="modal" id="combat" aria-labelledby="combat-h">
+    <div class="duel">
+      <figure class="duel__side duel__side--op"><img id="combatOp" src="img/operativos/runner.webp" alt="" width="400" height="600"></figure>
+      <div class="duel__mid">
+        <h2 id="combat-h">Combate</h2>
+        <p class="duel__need" id="combatNeed"></p>
+        <div class="dice" id="combatDice"></div>
+        <p class="duel__result" id="combatResult" aria-live="polite"></p>
+        <div class="duel__btns"><button type="button" class="btn btn--big" id="combatBtn">Tirar dados</button></div>
+      </div>
+      <figure class="duel__side duel__side--card">
+        <div class="flipcard" id="combatCard"><img class="flipcard__back" id="combatBack" src="img/cartas/n1-back.webp" alt="" width="560" height="840"><img class="flipcard__front" id="combatFront" src="img/cartas/n1-back.webp" alt="" width="560" height="840"></div>
+      </figure>
+    </div>
+  </dialog>
+
+  <!-- Emboscada en un pasillo -->
+  <dialog class="modal modal--small" id="ambush" aria-labelledby="ambush-h">
+    <h2 id="ambush-h">Emboscada</h2>
+    <p id="ambushText"></p>
+    <div class="duel__btns"><button type="button" class="btn" id="ambushYes">Atacar</button><button type="button" class="btn btn--quiet" id="ambushNo">Dejarle pasar</button></div>
+  </dialog>
+
+  <!-- Combate entre operativos -->
+  <dialog class="modal" id="pvp" aria-labelledby="pvp-h">
+    <div class="duel duel--pvp">
+      <figure class="duel__side"><img id="pvpA" src="img/operativos/runner.webp" alt="" width="400" height="600"><figcaption id="pvpAName"></figcaption><div class="dice dice--small" id="pvpADice"></div></figure>
+      <div class="duel__mid">
+        <h2 id="pvp-h">Emboscada</h2>
+        <p class="duel__result" id="pvpResult" aria-live="polite"></p>
+        <div class="duel__btns"><button type="button" class="btn btn--big" id="pvpBtn">Tirar dados</button></div>
+      </div>
+      <figure class="duel__side"><img id="pvpB" src="img/operativos/hacker.webp" alt="" width="400" height="600"><figcaption id="pvpBName"></figcaption><div class="dice dice--small" id="pvpBDice"></div></figure>
+    </div>
+  </dialog>
+
+  <!-- Fin de partida -->
+  <dialog class="modal modal--small" id="victory" aria-labelledby="victory-h">
+    <img class="victory__art" id="victoryArt" src="img/operativos/runner.webp" alt="" width="400" height="600">
+    <h2 id="victory-h"></h2>
+    <p id="victoryText"></p>
+    <div class="duel__btns"><a class="btn" href="./">Volver al inicio</a></div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <noscript><p class="noscript">CyberDungeon necesita JavaScript y WebGL para jugar.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

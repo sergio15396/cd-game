@@ -1,0 +1,423 @@
+// Tablero 3D de la partida: el mismo complejo de la web (muros sacados de la imagen original, salas con
+// su carta, fichas modeladas) sobre su planta en la ciudad. Aquí además se juega: la cámara se mueve con
+// el ratón o con los dedos, las casillas alcanzables se iluminan y las fichas avanzan casilla a casilla.
+import * as THREE from 'three';
+import { MapControls } from 'three/addons/controls/MapControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { MAP, ROOMS, CONNECTIONS, GOAL } from '../shared/board.js';
+import { MONSTERS, cardBack } from '../shared/data.js';
+import { WALL_RES, WALL_RECTS } from './walls.js';
+import { wallSide, wallGlow, wallTop, floorTile, skyTexture } from './textures.js';
+import { buildOperative } from './operatives3d.js';
+import { buildCity } from './city.js';
+
+export function webglOk() {
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
+}
+
+const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+export function token(name) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  probe.clearRect(0, 0, 1, 1); probe.fillStyle = v; probe.fillRect(0, 0, 1, 1);
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+  return new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+}
+
+const H = MAP.length, W = MAP[0].length;
+const LIFT = 2;                         // el complejo es la segunda planta de su edificio
+const WALL_H = 1.0;
+const FLOOR = { '.': 0.08, H: 0.2, g: 0.16, room: 0.14 };
+const floorH = (ch) => FLOOR[ch] ?? FLOOR.room;
+const LEVEL_KEY = 'rmytpb';
+export const cellToXZ = (r, c) => [c - (W - 1) / 2, r - (H - 1) / 2];
+
+export function createBoard(canvas, { small = false, reduce = false } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  const C = {
+    paper: token('--color-paper'), wall: token('--color-wall'), wallTop: token('--color-wall-top'),
+    corridor: token('--color-corridor'), hall: token('--color-hall'), grey: token('--color-room-grey'),
+    r: token('--color-l1'), m: token('--color-l2'), y: token('--color-l3'), t: token('--color-l4'), p: token('--color-l5'), b: token('--color-l6'),
+    runner: token('--color-runner'), hacker: token('--color-hacker'), exop: token('--color-exop'),
+    road: token('--color-road'), muted: token('--color-muted'), accent: token('--color-accent'), cyan: token('--color-cyan'),
+    horizon: token('--color-horizon'), metal: token('--color-metal'), glasses: token('--color-l5'), gold: token('--color-l3'),
+  };
+
+  const scene = new THREE.Scene();
+  scene.background = skyTexture(C.paper, C.horizon);
+  scene.fog = new THREE.FogExp2(C.horizon.getHex(), 0.009);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.35;
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, C.paper.getHex(), 0.75));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
+  sun.position.set(-16, 28, 18);
+  scene.add(sun);
+
+  const complex = new THREE.Group();
+  complex.position.y = LIFT;
+  scene.add(complex);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+
+  // ---------- Muros ----------
+  const X0 = -W / 2, Z0 = -H / 2, R = WALL_RES;
+  const rects = WALL_RECTS.map(([x, y, w, h]) => [X0 + x * R, Z0 + y * R, w * R, h * R]);
+  rects.push([X0, Z0 - 1, W, 1.06], [X0 + 1, Z0 + H - 0.06, 19, 1.06], [X0 + 32, Z0 + H - 0.06, 5, 1.06]);
+  const OUTLINE = [[0, -1], [48, -1], [48, 12], [47, 12], [47, 13], [48, 13], [48, 27], [37, 27], [37, 28], [32, 28], [32, 27], [20, 27], [20, 28], [1, 28], [1, 27], [0, 27]].map(([i, j]) => [X0 + i, Z0 + j]);
+  const sides = { pos: [], nrm: [], uv: [], idx: [] }, tops = { pos: [], nrm: [], uv: [], idx: [] };
+  const quad = (b, pts, n, uvs) => { const o = b.pos.length / 3; pts.forEach((v) => b.pos.push(...v)); for (let k = 0; k < 4; k++) b.nrm.push(...n); uvs.forEach((u) => b.uv.push(...u)); b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
+  rects.forEach(([x, z, w, d]) => {
+    const x1 = x + w, z1 = z + d, y = WALL_H;
+    quad(tops, [[x, y, z1], [x1, y, z1], [x1, y, z], [x, y, z]], [0, 1, 0], [[x, -z1], [x1, -z1], [x1, -z], [x, -z]]);
+    quad(sides, [[x, 0, z1], [x1, 0, z1], [x1, y, z1], [x, y, z1]], [0, 0, 1], [[x, 0], [x1, 0], [x1, 1], [x, 1]]);
+    quad(sides, [[x1, 0, z], [x, 0, z], [x, y, z], [x1, y, z]], [0, 0, -1], [[-x1, 0], [-x, 0], [-x, 1], [-x1, 1]]);
+    quad(sides, [[x1, 0, z1], [x1, 0, z], [x1, y, z], [x1, y, z1]], [1, 0, 0], [[-z1, 0], [-z, 0], [-z, 1], [-z1, 1]]);
+    quad(sides, [[x, 0, z], [x, 0, z1], [x, y, z1], [x, y, z]], [-1, 0, 0], [[z, 0], [z1, 0], [z1, 1], [z, 1]]);
+  });
+  const toGeo = (b) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2)); g.setIndex(b.idx); return g; };
+  complex.add(
+    new THREE.Mesh(toGeo(sides), new THREE.MeshStandardMaterial({ color: C.wall, map: wallSide(), roughness: 0.62, metalness: 0.35, emissive: C.cyan, emissiveMap: wallGlow(), emissiveIntensity: 1.1 })),
+    new THREE.Mesh(toGeo(tops), new THREE.MeshStandardMaterial({ color: C.wallTop, map: wallTop(), roughness: 0.55, metalness: 0.45 })),
+  );
+
+  // ---------- Suelos ----------
+  const floorList = MAP.flatMap((row, r) => [...row].map((ch, c) => [r, c, ch])).filter(([, , ch]) => ch !== '#');
+  const floors = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ map: floorTile(), roughness: 0.55, metalness: 0.25 }), floorList.length);
+  floorList.forEach(([r, c, ch], k) => {
+    const [x, z] = cellToXZ(r, c), h = floorH(ch);
+    floors.setMatrixAt(k, m4.compose(p.set(x, h / 2, z), q.identity(), s.set(0.985, h, 0.985)));
+    floors.setColorAt(k, ch === '.' ? C.corridor : ch === 'H' ? C.hall.clone().multiplyScalar(0.7) : ch === 'g' ? C.grey : C[ch].clone().multiplyScalar(0.5));
+  });
+  complex.add(floors);
+
+  // Umbrales luminosos en las entradas de cada sala (las conexiones pasillo-sala del juego original)
+  const isCorr = (r, c) => MAP[r][c] === '.' || MAP[r][c] === 'H';
+  const roomOf = new Map(); ROOMS.forEach((room) => room.cells.forEach(([r, c]) => roomOf.set(r * 100 + c, room)));
+  const entries = CONNECTIONS.filter(([a, b, c, d]) => isCorr(a, b) !== isCorr(c, d));
+  const doors = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ toneMapped: false }), entries.length);
+  entries.forEach(([a, b, c, d], k) => {
+    const room = roomOf.get(isCorr(a, b) ? c * 100 + d : a * 100 + b);
+    const [x1, z1] = cellToXZ(a, b), [x2, z2] = cellToXZ(c, d);
+    const vertical = a === c;
+    doors.setMatrixAt(k, m4.compose(p.set((x1 + x2) / 2, FLOOR.room + 0.02, (z1 + z2) / 2), q.identity(), vertical ? s.set(0.1, 0.03, 0.8) : s.set(0.8, 0.03, 0.1)));
+    doors.setColorAt(k, (room.common ? C.muted : C[LEVEL_KEY[room.level - 1]]).clone().multiplyScalar(room.common ? 1.2 : 2.2));
+  });
+  complex.add(doors);
+
+  // Casilla de extracción: anillo dorado en el Main Hall
+  const [gx, gz] = cellToXZ(...GOAL);
+  const goal = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 40), new THREE.MeshBasicMaterial({ color: C.gold.clone().multiplyScalar(1.6), toneMapped: false, transparent: true, opacity: 0.8 }));
+  goal.rotation.x = -Math.PI / 2;
+  goal.position.set(gx, FLOOR.H + 0.015, gz);
+  complex.add(goal);
+
+  // ---------- Ciudad ----------
+  const city = buildCity({ C, board: [W / 2 + 0.5 + 2.5, H / 2 + 0.5 + 2.5], podium: { outline: OUTLINE, height: LIFT, front: Z0 + H }, tiles: floorTile(), small });
+  scene.add(city.group);
+
+  // ---------- Cartas ----------
+  const loader = new THREE.TextureLoader();
+  const texCache = new Map();
+  const tex = (src) => {
+    if (!texCache.has(src)) {
+      const t = loader.load(src);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      texCache.set(src, t);
+    }
+    return texCache.get(src);
+  };
+  const cards = new Map();
+  ROOMS.forEach((room) => {
+    const rs = room.cells.map(([r]) => r), cs = room.cells.map(([, c]) => c);
+    const rows = Math.max(...rs) - Math.min(...rs) + 1, cols = Math.max(...cs) - Math.min(...cs) + 1;
+    const [x, z] = cellToXZ((Math.min(...rs) + Math.max(...rs)) / 2, (Math.min(...cs) + Math.max(...cs)) / 2);
+    const g = new THREE.Group();
+    g.position.set(x, FLOOR.room + 0.012, z);
+    // Salas 3×2: la carta gira para que «M-0x» se lea de izquierda a derecha
+    g.rotation.y = cols > rows ? -Math.PI / 2 : 0;
+    const square = room.common;
+    const backGeo = square ? new THREE.PlaneGeometry(2.5, 2.5) : new THREE.PlaneGeometry(1.6, 2.4);
+    const back = new THREE.Mesh(backGeo, new THREE.MeshBasicMaterial({ map: tex(cardBack(room.level, room.common)), color: 0xbfbfbf, transparent: true }));
+    back.rotation.x = -Math.PI / 2;
+    const frontGeo = square ? new THREE.PlaneGeometry(1.75, 2.62) : new THREE.PlaneGeometry(1.6, 2.4);
+    const front = new THREE.Mesh(frontGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+    front.rotation.set(Math.PI / 2, 0, Math.PI); // boca abajo (y del derecho tras el giro) hasta que se gira
+    front.position.y = -0.002;
+    const flip = new THREE.Group();
+    flip.add(back, front);
+    g.add(flip);
+    complex.add(g);
+    cards.set(room.id, { g, flip, back, front, status: 'hidden', monster: null });
+  });
+
+  // ---------- Casillas iluminadas ----------
+  const MAXH = 400;
+  const hl = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.86, 0.86), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending }), MAXH);
+  hl.count = 0;
+  hl.renderOrder = 2;
+  complex.add(hl);
+  const pathMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }), 16);
+  pathMesh.count = 0;
+  pathMesh.renderOrder = 3;
+  complex.add(pathMesh);
+  const yOf = (r, c) => floorH(MAP[r][c]) + 0.02;
+  const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+  let reach = new Map();
+  function setReachable(map, color) {
+    reach = map;
+    let k = 0;
+    const base = (color ? C[color] : C.accent).clone();
+    for (const [cellKey, path] of map) {
+      if (k >= MAXH) break;
+      const r = Math.floor(cellKey / 100), c = cellKey % 100;
+      const [x, z] = cellToXZ(r, c);
+      hl.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.004, z), flat, s.set(1, 1, 1)));
+      const room = roomOf.get(cellKey);
+      const col = room && cards.get(room.id).status !== 'cleared' ? (room.common ? C.muted : C[LEVEL_KEY[room.level - 1]]).clone().multiplyScalar(1.4) : base.clone().multiplyScalar(0.9);
+      hl.setColorAt(k, col);
+      void path;
+      k++;
+    }
+    hl.count = k;
+    hl.instanceMatrix.needsUpdate = true;
+    if (hl.instanceColor) hl.instanceColor.needsUpdate = true;
+    showPath(null);
+  }
+  function showPath(path, color) {
+    if (!path) { pathMesh.count = 0; return; }
+    const col = (color ? C[color] : C.accent).clone().multiplyScalar(1.8);
+    path.slice(0, 16).forEach(([r, c], k) => {
+      const [x, z] = cellToXZ(r, c);
+      pathMesh.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.01, z), flat, s.setScalar(k === path.length - 1 ? 1.5 : 0.55)));
+      pathMesh.setColorAt(k, col);
+    });
+    pathMesh.count = Math.min(16, path.length);
+    pathMesh.instanceMatrix.needsUpdate = true;
+    if (pathMesh.instanceColor) pathMesh.instanceColor.needsUpdate = true;
+  }
+
+  // ---------- Fichas ----------
+  const tokens = new Map();
+  function setPlayers(players) {
+    players.forEach((pl) => {
+      if (tokens.has(pl.id)) return;
+      const fig = buildOperative(pl.char, { color: C[pl.char], metal: C.metal, glasses: C.glasses, shadows: false });
+      fig.scale.setScalar(1.25);
+      fig.rotation.y = -0.35;
+      // Halo bajo la ficha del turno
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.46, 40), new THREE.MeshBasicMaterial({ color: C[pl.char].clone().multiplyScalar(2), toneMapped: false, transparent: true, opacity: 0 }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012;
+      const holder = new THREE.Group();
+      holder.add(fig, ring);
+      complex.add(holder);
+      tokens.set(pl.id, { holder, fig, ring, char: pl.char, pos: null, anim: null });
+    });
+  }
+  // Varias fichas en la misma casilla se reparten un poco
+  function placeAll(players, skip) {
+    const groups = new Map();
+    players.forEach((pl) => { const k = pl.pos[0] * 100 + pl.pos[1]; (groups.get(k) || groups.set(k, []).get(k)).push(pl); });
+    groups.forEach((list) => list.forEach((pl, i) => {
+      const t = tokens.get(pl.id);
+      if (!t || t.anim || pl.id === skip) return;
+      const [x, z] = cellToXZ(...pl.pos);
+      const off = list.length > 1 ? (i - (list.length - 1) / 2) * 0.3 : 0;
+      t.holder.position.set(x + off, yOf(...pl.pos) - 0.02, z + off * 0.4);
+      t.holder.scale.setScalar(list.length > 1 ? 0.72 : 1);
+      t.pos = pl.pos;
+    }));
+  }
+  function setTurn(playerId) {
+    tokens.forEach((t, id) => { t.ring.material.opacity = id === playerId ? 0.9 : 0; });
+  }
+  // Avanza casilla a casilla con un pequeño salto
+  function animateMove(playerId, path) {
+    const t = tokens.get(playerId);
+    if (!t || !path.length) return Promise.resolve();
+    if (reduce) { const last = path.at(-1); const [x, z] = cellToXZ(...last); t.holder.position.set(x, yOf(...last) - 0.02, z); return Promise.resolve(); }
+    return new Promise((resolve) => {
+      const pts = [[t.holder.position.x, t.holder.position.z, t.holder.position.y], ...path.map(([r, c]) => { const [x, z] = cellToXZ(r, c); return [x, z, yOf(r, c) - 0.02]; })];
+      t.holder.scale.setScalar(1);
+      t.anim = { pts, k: 0, u: 0, done: resolve };
+    });
+  }
+  function stepAnims(dt) {
+    tokens.forEach((t) => {
+      const a = t.anim;
+      if (!a) return;
+      a.u += dt / 0.2;
+      while (a.u >= 1 && a.k < a.pts.length - 1) { a.u -= 1; a.k += 1; }
+      if (a.k >= a.pts.length - 1) {
+        const [x, z, y] = a.pts.at(-1);
+        t.holder.position.set(x, y, z);
+        t.anim = null; a.done();
+        return;
+      }
+      const [x0, z0, y0] = a.pts[a.k], [x1, z1, y1] = a.pts[a.k + 1];
+      const u = a.u;
+      t.holder.position.set(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u + Math.sin(u * Math.PI) * 0.22, z0 + (z1 - z0) * u);
+      t.fig.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+    });
+  }
+
+  // ---------- Estado de las salas ----------
+  const flips = [];
+  function setRoom(id, status, monster, animate = true) {
+    const card = cards.get(id);
+    if (!card) return Promise.resolve();
+    if (monster && card.monster !== monster) { card.monster = monster; card.front.material.map = tex(MONSTERS[monster].image); card.front.material.needsUpdate = true; }
+    const was = card.status;
+    card.status = status;
+    if (status === 'hidden') { card.flip.rotation.set(0, 0, 0); card.flip.position.y = 0; card.g.visible = true; return Promise.resolve(); }
+    if (!animate || reduce || was === status) {
+      card.flip.rotation.z = status === 'hidden' ? 0 : Math.PI;
+      card.g.visible = status !== 'cleared';
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => flips.push({ card, t: 0, from: was, to: status, done: resolve }));
+  }
+  function stepFlips(dt) {
+    for (let i = flips.length - 1; i >= 0; i--) {
+      const f = flips[i];
+      f.t += dt / (f.to === 'cleared' && f.from !== 'hidden' ? 0.7 : 1.1);
+      const t = Math.min(1, f.t);
+      const { card } = f;
+      if (f.from === 'hidden') {
+        // se levanta, gira y vuelve a posarse
+        card.flip.position.y = Math.sin(t * Math.PI) * 0.9;
+        card.flip.rotation.z = THREE.MathUtils.smootherstep(t, 0.15, 0.85) * Math.PI;
+      }
+      if (f.to === 'cleared') {
+        const k = f.from === 'hidden' ? THREE.MathUtils.smoothstep(t, 0.8, 1) : t;
+        card.back.material.opacity = card.front.material.opacity = 1 - k;
+      }
+      if (t >= 1) {
+        if (f.to === 'cleared') { card.g.visible = false; card.back.material.opacity = card.front.material.opacity = 1; }
+        flips.splice(i, 1); f.done();
+      }
+    }
+  }
+
+  // ---------- Cámara ----------
+  const controls = new MapControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.screenSpacePanning = false;
+  controls.minDistance = 5;
+  controls.maxDistance = 70;
+  controls.maxPolarAngle = 1.15;
+  controls.target.set(0, LIFT, 0);
+  camera.position.set(0, LIFT + 34, 26);
+  controls.update();
+  const bounds = new THREE.Box3(new THREE.Vector3(-W / 2, LIFT, -H / 2), new THREE.Vector3(W / 2, LIFT, H / 2));
+  controls.addEventListener('change', () => {
+    const t = controls.target, c = bounds.clampPoint(t, new THREE.Vector3());
+    const d = c.sub(t); t.add(d); camera.position.add(d);
+  });
+  let fly = null;
+  function focus([r, c], dist = 16) {
+    const [x, z] = cellToXZ(r, c);
+    const to = new THREE.Vector3(x, LIFT, z);
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    if (dir.y < 0.5) dir.set(dir.x, 0.75, dir.z).normalize();
+    fly = { t: 0, fromT: controls.target.clone(), toT: to, fromP: camera.position.clone(), toP: to.clone().add(dir.multiplyScalar(dist)) };
+    if (reduce) { fly.t = 1; }
+  }
+  function stepFly(dt) {
+    if (!fly) return;
+    fly.t = Math.min(1, fly.t + dt / 0.9);
+    const k = THREE.MathUtils.smootherstep(fly.t, 0, 1);
+    controls.target.lerpVectors(fly.fromT, fly.toT, k);
+    camera.position.lerpVectors(fly.fromP, fly.toP, k);
+    if (fly.t >= 1) fly = null;
+  }
+
+  // Portada: vuelo lento en círculo alrededor del complejo
+  let intro = false, introT = 0;
+  function setIntro(on) {
+    intro = on;
+    controls.enabled = !on;
+    if (!on) { camera.position.set(0, LIFT + 30, 24); controls.target.set(0, LIFT, 0); controls.update(); }
+  }
+
+  // ---------- Selección de casilla ----------
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(LIFT + 0.15));
+  const hit = new THREE.Vector3();
+  function cellAt(ev) {
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    if (!ray.ray.intersectPlane(plane, hit)) return null;
+    const c = Math.round(hit.x + (W - 1) / 2), r = Math.round(hit.z + (H - 1) / 2);
+    return r >= 0 && c >= 0 && r < H && c < W ? [r, c] : null;
+  }
+  let onPick = null, onHover = null, down = null;
+  canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) { down = null; return; }
+    down = null;
+    const cell = cellAt(e);
+    if (cell && onPick) onPick(cell);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || !onHover) return;
+    const cell = cellAt(e);
+    onHover(cell, cell ? reach.get(cell[0] * 100 + cell[1]) : null);
+  });
+
+  // ---------- Bucle ----------
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: small ? 0 : 4 });
+  const composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.45, 0.88);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  function resize() {
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    const dpr = Math.min(devicePixelRatio, small ? 1.5 : 2);
+    renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
+    composer.setPixelRatio(dpr); composer.setSize(w, h);
+    bloom.resolution.set(w / 2, h / 2);
+    camera.aspect = w / h; camera.fov = w / h < 0.8 ? 58 : 42; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const clock = new THREE.Clock();
+  let running = true, elapsed = 0;
+  function frame() {
+    if (!running) return;
+    const raw = clock.getDelta();
+    const dt = Math.min(raw, 0.05), dtA = Math.min(raw, 0.25); // las animaciones de juego no se alargan si el equipo va lento
+    elapsed += dt;
+    if (!reduce) city.update(small ? dt * 0.6 : dt);
+    stepAnims(dtA); stepFlips(dtA); stepFly(dtA);
+    goal.material.opacity = 0.55 + Math.sin(elapsed * 3) * 0.25;
+    tokens.forEach((t) => { if (t.ring.material.opacity > 0) t.ring.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.06); });
+    if (intro) {
+      introT += reduce ? 0 : dt * 0.05;
+      camera.position.set(Math.sin(introT) * 46, LIFT + 26, Math.cos(introT) * 40);
+      camera.lookAt(0, LIFT, 0);
+    } else controls.update();
+    composer.render();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  return {
+    setPlayers, placeAll, setTurn, animateMove, setRoom, setReachable, showPath, focus, setIntro, resize,
+    onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; },
+    pause: () => { running = false; }, resume: () => { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } },
+  };
+}

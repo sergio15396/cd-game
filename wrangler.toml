@@ -1,0 +1,19 @@
+# Servidor de partidas (Cloudflare Workers + Durable Objects, plan gratuito)
+name = "cd-game-server"
+main = "server/worker.js"
+compatibility_date = "2025-11-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GameRoom"
+
+# Las salas usan el almacenamiento SQLite de los Durable Objects (el único del plan gratuito)
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
+# El mismo Worker sirve también el juego (la carpeta raíz, menos lo que lista .assetsignore):
+# una sola dirección para jugar y para el servidor, sin configurar nada más.
+[assets]
+directory = "."
+not_found_handling = "single-page-application"

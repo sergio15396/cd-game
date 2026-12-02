@@ -1,0 +1,30 @@
+# Publica juego y servidor en Cloudflare en cada push a main.
+# Necesita dos secretos del repositorio (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN  (plantilla «Edit Cloudflare Workers»)
+#   CLOUDFLARE_ACCOUNT_ID
+# Sin ellos, el trabajo solo pasa las pruebas y avisa de que falta configurarlo.
+name: Desplegar en Cloudflare
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - name: Publicar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::Faltan los secretos de Cloudflare: no se publica."
+            exit 0
+          fi
+          npx wrangler deploy
