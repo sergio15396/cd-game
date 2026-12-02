@@ -52,7 +52,7 @@ El mismo Worker sirve el juego y el servidor, así que hay una sola dirección.
 2. Elige cómo publicar:
    - **Desde tu ordenador:** ejecuta `npx wrangler login` y después `npm run deploy`.
    - **Automáticamente en cada push:** añade en GitHub, en Settings → Secrets and variables → Actions, los secretos `CLOUDFLARE_API_TOKEN` (un token con la plantilla «Edit Cloudflare Workers») y `CLOUDFLARE_ACCOUNT_ID`. El flujo `.github/workflows/deploy.yml` se encarga del resto.
-3. El juego queda en `https://cd-game-server.<tu-subdominio>.workers.dev`.
+3. El juego queda en `https://cd-game-server.sergio15396.workers.dev`.
 
 Si además quieres el juego en GitHub Pages, pon esa dirección en `DEPLOYED`, dentro de `js/config.js`.
 
