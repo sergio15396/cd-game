@@ -324,14 +324,14 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   pathMesh.frustumCulled = false;
   pathMesh.renderOrder = 3;
   complex.add(pathMesh);
-  // En el camino previsto, una sala no lleva cuadrado: se sombrea entera con rayas diagonales muy suaves
+  // Camino previsto: cada casilla y cada sala por la que pasa se sombrea con rayas diagonales finas y suaves
   const hatchMat = new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color() } },
     transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'uniform vec3 color; varying vec3 vW; void main() { float f = fract((vW.x + vW.z) * 3.0); float a = smoothstep(0.0, 0.08, f) * (1.0 - smoothstep(0.22, 0.3, f)); gl_FragColor = vec4(color, a * 0.13); }',
+    fragmentShader: 'uniform vec3 color; varying vec3 vW; void main() { float f = fract((vW.x + vW.z) * 5.0); float a = smoothstep(0.0, 0.05, f) * (1.0 - smoothstep(0.12, 0.17, f)); gl_FragColor = vec4(color, a * 0.2); }',
   });
-  const hatch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hatchMat, 8);
+  const hatch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hatchMat, 24);
   hatch.count = 0; hatch.frustumCulled = false; hatch.renderOrder = 3;
   complex.add(hatch);
   const yOf = (r, c) => floorH(MAP[r][c]) + 0.02;
@@ -383,26 +383,18 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     showPath(null);
   }
   function showPath(path, color) {
-    if (!path) { pathMesh.count = 0; hatch.count = 0; return; }
-    const col = (color ? C[color] : C.accent).clone().multiplyScalar(1.8);
-    hatchMat.uniforms.color.value.copy(col);
-    let k = 0, h = 0;
-    path.slice(0, 16).forEach(([r, c], i) => {
+    pathMesh.count = 0;
+    if (!path) { hatch.count = 0; return; }
+    hatchMat.uniforms.color.value.copy((color ? C[color] : C.accent).clone().multiplyScalar(1.8));
+    let h = 0;
+    path.slice(0, 24).forEach(([r, c]) => {
       const id = roomAt(r, c);
-      if (id) {
-        if (h >= 8) return;
-        const R = ROOM_RECT.get(id);
-        hatch.setMatrixAt(h++, m4.compose(p.set(R.x, R.y + 0.035, R.z), flat, s.set(R.w - 0.06, R.d - 0.06, 1)));
-        return;
-      }
+      if (id) { const R = ROOM_RECT.get(id); hatch.setMatrixAt(h++, m4.compose(p.set(R.x, R.y + 0.035, R.z), flat, s.set(R.w - 0.06, R.d - 0.06, 1))); return; }
       const [x, y, z] = spot(r, c);
-      pathMesh.setMatrixAt(k, m4.compose(p.set(x, y + 0.01, z), flat, s.setScalar(i === path.length - 1 ? 1.5 : 0.55)));
-      pathMesh.setColorAt(k, col);
-      k++;
+      hatch.setMatrixAt(h++, m4.compose(p.set(x, y + 0.012, z), flat, s.set(0.9, 0.9, 1)));
     });
-    pathMesh.count = k; hatch.count = h;
-    pathMesh.instanceMatrix.needsUpdate = hatch.instanceMatrix.needsUpdate = true;
-    if (pathMesh.instanceColor) pathMesh.instanceColor.needsUpdate = true;
+    hatch.count = h;
+    hatch.instanceMatrix.needsUpdate = true;
   }
 
   // ---------- Fichas ----------
