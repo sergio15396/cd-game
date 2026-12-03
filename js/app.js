@@ -3,14 +3,13 @@
 // la acción que el jugador pide y espera la respuesta.
 import { createBoard, webglOk } from './board3d.js';
 import { LocalGame, OnlineGame, createRoom } from './transport.js';
-import { reachable, ROOM_BY_ID } from '../shared/rules.js';
+import { reachable, ROOM_BY_ID, fmt } from '../shared/rules.js';
 import { CHARACTERS, CHARACTER_IDS, MONSTERS, cardBack } from '../shared/data.js';
-import { initAudio, sfx } from './audio.js';
+import { initAudio, sfx, setIntense } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = matchMedia('(max-width: 40rem)').matches;
-const fmt = (n) => Number(n).toLocaleString('es-ES');
 const art = (char) => `img/operativos/${char}.webp`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
@@ -237,6 +236,8 @@ async function play(next, events) {
         if (prev && (mode === 'local' || e.player === game.me)) { sfx('turn'); toast(mode === 'local' ? `Turno de ${nameOf(e.player)}` : 'Tu turno'); board?.focus(view.players.find((p) => p.id === e.player).pos, small ? 20 : 16); }
         break;
       case 'win': sfx('victory'); showVictory(e.player); break;
+      case 'lootReady': alertBanner(`<b class="who who--${charOf(e.player)}">${esc(nameOf(e.player))}</b> tiene el botín. Va hacia la salida del Main Hall`); sfx('alarm'); break;
+      case 'lootLost': toast(`${nameOf(e.player)} ya no tiene el botín completo`); break;
       default: break;
     }
   }
@@ -248,8 +249,20 @@ function syncRooms(animate) {
   Object.entries(view.rooms).forEach(([id, room]) => { board?.setRoom(id, room.status, room.monster, animate); board?.setDropped(id, room.status === 'cleared' ? 0 : room.dropped); });
 }
 
+function alertBanner(html) {
+  const el = $('#alert');
+  el.innerHTML = html;
+  el.hidden = false;
+  fx(el, [{ opacity: 0, transform: 'translate(-50%, -12px) scale(.96)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.85 }, { opacity: 0, transform: 'translate(-50%, -8px)' }], { duration: 4200 });
+  clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 4200);
+}
+
 function render() {
   if (!view) return;
+  // Con alguien que ya tiene su botín, la música se intensifica y la salida se enciende
+  const hot = view.phase === 'playing' && view.players.some((p) => p.credits >= CHARACTERS[p.char].goal);
+  setIntense(hot);
+  board?.setGoalHot(hot);
   const cur = actor();
   board?.placeAll(view.players);
   Object.entries(view.rooms).forEach(([id, room]) => board?.setDropped(id, room.status === 'cleared' ? 0 : room.dropped));
@@ -286,10 +299,14 @@ function logLine(l) {
   const li = document.createElement('li');
   const who = view.players.find((p) => p.id === l.p);
   li.className = `log__line log__line--${l.k || 'info'}${who ? ` log__line--${who.char}` : ''}`;
-  let html = esc(l.text);
-  view.players.forEach((p) => { html = html.replace(new RegExp(reEsc(esc(p.name)), 'g'), `<b class="who who--${p.char}">${esc(p.name)}</b>`); });
+  // Los nombres se apartan primero (pueden llevar espacios, cifras o signos) y se devuelven al final enteros
+  let text = l.text;
+  const names = [...view.players].sort((a, b) => b.name.length - a.name.length);
+  names.forEach((p, i) => { text = text.split(p.name).join(String.fromCharCode(0xe000 + i)); }); // marcas sin cifras
+  let html = esc(text);
   html = html.replace(new RegExp(`(${MONSTER_NAMES.map(reEsc).join('|')})`, 'g'), '<em>$1</em>');
   html = html.replace(/(\d{1,3}(?:\.\d{3})+|\d+)( créditos)?/g, (m0, n, c) => `<strong>${n}${c || ''}</strong>`);
+  html = html.replace(/[\ue000-\ue00f]/g, (m0) => { const p = names[m0.charCodeAt(0) - 0xe000]; return `<b class="who who--${p.char}">${esc(p.name)}</b>`; });
   li.innerHTML = html;
   return li;
 }
@@ -307,7 +324,9 @@ board?.onHover((cell, path) => board.showPath(path || null, actor()?.char));
 $('#endTurnBtn').addEventListener('click', () => { const cur = actor(); game.send({ type: 'endTurn', player: cur.id }); });
 $('#centerBtn').addEventListener('click', () => {
   const me = mode === 'online' ? view?.players.find((p) => p.id === game.me) : actor();
-  if (me) board?.focus(me.pos, small ? 20 : 16);
+  // Centrar también deshace los giros de la vista libre
+  if ($('#freeBtn').getAttribute('aria-pressed') === 'true') { $('#freeBtn').setAttribute('aria-pressed', 'false'); $('#freeBtn').setAttribute('aria-label', 'Vista libre'); board?.setFree(false); }
+  if (me) board?.focus(me.pos, small ? 20 : 16, true);
 });
 $('#freeBtn').addEventListener('click', () => {
   const on = $('#freeBtn').getAttribute('aria-pressed') !== 'true';
@@ -435,7 +454,7 @@ async function showRoll(e) {
       $('#combatCard').classList.add('is-defeated');
       pulse($('#combatOpBox'));
       sfx('hit'); setTimeout(() => sfx(res?.treasure ? 'coins' : 'win'), 250);
-      $('#combatResult').innerHTML = `<span class="win">${esc(m.name)} cae</span>.${res?.treasure ? ` Tesoro: <strong>${res.treasure.type === 'credits' ? `${fmt(res.treasure.amount)} créditos` : `+${res.treasure.modifier} al combate`}</strong>.` : ''}${res?.recovered ? ` Recuperas <strong>${fmt(res.recovered)}</strong> créditos.` : ''}`;
+      $('#combatResult').innerHTML = `<span class="win">${esc(m.name)} cae</span>.${res?.treasure ? `<br>Tesoro: <strong>${res.treasure.type === 'credits' ? `${fmt(res.treasure.amount)} créditos` : `+${res.treasure.modifier} al combate`}</strong>.` : ''}${res?.recovered ? `<br>Recuperas <strong>${fmt(res.recovered)}</strong> créditos.` : ''}`;
       if (res?.treasure) floatText(score, res.treasure.type === 'credits' ? `+${fmt(res.treasure.amount)}` : `+${res.treasure.modifier} combate`, 'win');
     } else {
       flash($('#combatFlash'), 'l1');
@@ -526,14 +545,28 @@ function closeModals() { [combat, ambush, pvp].forEach((d) => d.open && d.close(
 // ---------- Final ----------
 function showVictory(id) {
   closeModals();
-  const p = view.players.find((x) => x.id === id);
-  $('#victoryArt').src = art(p.char);
-  $('#victoryBox').className = `portrait portrait--victory portrait--${p.char}`;
-  $('#victory-h').textContent = mode === 'online' && id === game.me ? 'Has escapado con el botín' : `${p.name} escapa con el botín`;
-  $('#victoryText').textContent = `${CHARACTERS[p.char].name} sale del complejo con ${fmt(p.credits)} créditos.`;
+  const winner = view.players.find((x) => x.id === id);
+  const won = mode === 'local' || id === game.me;
+  const dlg = $('#victory');
+  dlg.classList.toggle('is-defeat', !won);
+  $('#victory-h').textContent = won ? 'Victoria' : 'Derrota';
+  $('#victoryText').textContent = mode === 'online' && won ? 'Has escapado con el botín.' : `${winner.name} ha escapado con el botín.`;
+  // Clasificación: quien gana primero; el resto, por lo cerca que quedó de su objetivo
+  const pct = (p) => p.credits / CHARACTERS[p.char].goal;
+  const ranked = [...view.players].sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : pct(b) - pct(a)));
+  $('#ranking').replaceChildren(...ranked.map((p, i) => {
+    const li = document.createElement('li');
+    li.className = `rank rank--${p.char}${p.id === id ? ' is-winner' : ''}`;
+    li.innerHTML = `<span class="rank__pos">${i + 1}</span><img class="rank__art" src="${art(p.char)}" alt="" width="666" height="1000">
+      <span class="rank__name">${esc(p.name)} <span class="rank__char">${CHARACTERS[p.char].name}</span></span>
+      <span class="rank__credits">${fmt(p.credits)} / ${fmt(CHARACTERS[p.char].goal)} <span class="rank__pct">${Math.round(pct(p) * 100)} %</span></span>
+      <span class="rank__bonus">${p.bonus ? `+${p.bonus} al combate` : 'Sin bonificador'}</span>`;
+    return li;
+  }));
   try { localStorage.removeItem('cd-room'); } catch { /* sin almacenamiento */ }
-  $('#victory').showModal();
-  pulse($('#victoryBox'));
+  dlg.showModal();
+  fx($('#victory-h'), [{ opacity: 0, filter: 'blur(10px)', transform: 'scale(1.15)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 900 });
+  [...$('#ranking').children].forEach((li, i) => fx(li, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 400 + i * 140, fill: 'backwards' }));
 }
 
 show('scr-title');

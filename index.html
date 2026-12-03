@@ -24,7 +24,7 @@
     <a class="wordmark" href="https://sergio15396.github.io/cd-web/" target="_blank" rel="noopener" aria-label="CyberDungeon, web oficial (se abre en otra pestaña)">CyberDungeon</a>
     <div class="top__tools">
       <!-- Sonido: música y efectos, cada uno con su silencio y su volumen -->
-      <div class="sound" data-src="audio/cyberdungeon-theme.mp3?v=3">
+      <div class="sound" data-src="audio/cyberdungeon-theme.mp3?v=3" data-tension="audio/cyberdungeon-tension.mp3?v=1">
         <button type="button" class="icon-btn sound__toggle" aria-pressed="false" aria-expanded="false" aria-controls="soundPanel" aria-label="Sonido">
           <svg class="sound__on" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <svg class="sound__off" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="m16.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -168,12 +168,16 @@
   </dialog>
 
   <!-- Fin de partida -->
-  <dialog class="modal modal--small" id="victory" aria-labelledby="victory-h">
-    <figure class="portrait portrait--victory" id="victoryBox"><img id="victoryArt" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
-    <h2 id="victory-h"></h2>
-    <p id="victoryText"></p>
-    <div class="fight__btns"><a class="btn" href="./">Volver al inicio</a></div>
+  <dialog class="modal modal--end" id="victory" aria-labelledby="victory-h">
+    <h2 class="end__title" id="victory-h">Victoria</h2>
+    <p class="end__text" id="victoryText"></p>
+    <h3 class="end__sub">Clasificación final</h3>
+    <ol class="ranking" id="ranking"></ol>
+    <div class="fight__btns"><a class="btn btn--big" href="./">Volver al inicio</a></div>
   </dialog>
+
+  <!-- Aviso grande: alguien tiene el botín -->
+  <div class="alert" id="alert" role="status" aria-live="assertive" hidden></div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
   <noscript><p class="noscript">CyberDungeon necesita JavaScript y WebGL para jugar.</p></noscript>

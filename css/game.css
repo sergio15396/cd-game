@@ -254,6 +254,30 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
 .f3 { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)); }
 .f4 { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); }
 
+/* Fin de partida: título enorme con halo (cian si ganas, rojo si pierdes) y la clasificación */
+.modal--end { --end: var(--color-cyan); width: 46rem; display: none; text-align: center; background: radial-gradient(90% 60% at 50% 0%, color-mix(in oklab, var(--end) 14%, var(--color-paper-2)), var(--color-paper-2) 70%); border-color: color-mix(in oklab, var(--end) 70%, transparent); box-shadow: 0 0 60px -10px var(--end), inset 0 0 0 1px color-mix(in oklab, var(--end) 30%, transparent); }
+.modal--end[open] { display: grid; gap: var(--space-md); }
+.modal--end.is-defeat { --end: var(--color-l1); }
+.modal--end::before { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: repeating-linear-gradient(0deg, transparent 0 2px, color-mix(in oklab, var(--end) 6%, transparent) 2px 3px); }
+.modal .end__title { font-size: clamp(3rem, 8vw, 5.5rem); line-height: 1; color: var(--end); text-shadow: 0 0 18px var(--end), 0 0 46px color-mix(in oklab, var(--end) 60%, transparent); }
+.end__text { color: var(--color-ink-2); }
+.end__sub { font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: var(--text-md); line-height: 1.1; color: var(--color-cyan); margin-top: var(--space-xs); }
+.ranking { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; text-align: left; }
+.rank { --op: var(--color-runner); display: grid; grid-template-columns: 2.5rem 44px minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-sm); padding: var(--space-xs) var(--space-md); border: var(--rule-hair) solid color-mix(in oklab, var(--op) 45%, var(--color-rule)); border-radius: var(--radius-card); background: linear-gradient(90deg, color-mix(in oklab, var(--op) 16%, var(--color-paper)), var(--color-paper) 70%); }
+.rank--hacker { --op: var(--color-hacker); }
+.rank--exop { --op: var(--color-exop); }
+.rank.is-winner { border-color: var(--color-l3); background: linear-gradient(90deg, color-mix(in oklab, var(--color-l3) 30%, var(--color-paper)), var(--color-paper) 75%); box-shadow: 0 0 24px -8px var(--color-l3); }
+.rank__pos { font-family: var(--font-display); font-weight: 800; font-stretch: 125%; font-size: var(--text-xl); color: var(--op); }
+.rank.is-winner .rank__pos { color: var(--color-l3); }
+.rank__art { width: 44px; height: 54px; object-fit: cover; object-position: 50% 6%; border-radius: var(--radius-control); background: color-mix(in oklab, var(--op) 30%, var(--color-paper)); }
+.rank__name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank__char { font-weight: 500; color: var(--op); }
+.rank__credits { font-weight: 600; white-space: nowrap; }
+.rank__pct { color: var(--color-ink-2); font-weight: 500; }
+.rank__bonus { color: var(--color-l3); font-weight: 600; white-space: nowrap; font-size: var(--text-sm); }
+.alert { position: fixed; top: calc(var(--top-h) + var(--space-xl)); left: 50%; transform: translateX(-50%); z-index: var(--z-toast); max-width: min(40rem, calc(100% - 2 * var(--gutter))); padding: var(--space-md) var(--space-xl); border: 2px solid var(--color-l3); border-radius: var(--radius-card); background: color-mix(in oklab, var(--color-paper) 92%, transparent); color: var(--color-ink); font-size: var(--text-lg); font-weight: 600; text-align: center; box-shadow: 0 0 40px -6px var(--color-l3); pointer-events: none; }
+.alert::before { content: "Botín conseguido"; display: block; margin-bottom: var(--space-2xs); font-family: var(--font-display); font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: var(--text-xl); color: var(--color-l3); text-shadow: 0 0 16px var(--color-l3); }
+
 /* Avisos */
 .toasts { position: fixed; top: calc(var(--top-h) + var(--space-xs)); left: 50%; translate: -50% 0; z-index: var(--z-toast); display: grid; gap: var(--space-xs); justify-items: center; pointer-events: none; }
 .toast { padding: var(--space-xs) var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-3); color: var(--color-ink); font-weight: 600; animation: toast 3600ms var(--ease-out) both; }
@@ -273,6 +297,9 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
 }
 @media (max-width: 40rem) {
   :root { --top-h: 56px; }
+  .rank { grid-template-columns: 2rem 36px minmax(0, 1fr); row-gap: 0; }
+  .rank__credits, .rank__bonus { grid-column: 3; }
+  .rank__art { width: 36px; height: 44px; grid-row: span 2; }
   .stage-scrim { background: linear-gradient(180deg, transparent 0%, color-mix(in oklab, var(--color-paper) 70%, transparent) 30%, color-mix(in oklab, var(--color-paper) 94%, transparent) 60%); }
   .screen--title { align-content: end; padding-bottom: var(--space-3xl); }
   .title__web { position: static; margin-top: var(--space-lg); }

@@ -116,12 +116,43 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   });
   complex.add(doors);
 
-  // Casilla de extracción: anillo dorado en el Main Hall
+  // Casilla de extracción: un círculo de teletransporte dorado con anillos que suben en una columna de luz.
+  // Cuando alguien tiene el botín, se intensifica.
   const [gx, gz] = cellToXZ(...GOAL);
-  const goal = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.4, 40), new THREE.MeshBasicMaterial({ color: C.gold.clone().multiplyScalar(1.6), toneMapped: false, transparent: true, opacity: 0.8 }));
-  goal.rotation.x = -Math.PI / 2;
+  const gold = C.gold.clone().multiplyScalar(1.8);
+  const goal = new THREE.Group();
   goal.position.set(gx, FLOOR.H + 0.015, gz);
   complex.add(goal);
+  const additive = (opacity) => ({ color: gold, toneMapped: false, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const goalDisc = new THREE.Mesh(new THREE.CircleGeometry(0.44, 48), new THREE.MeshBasicMaterial(additive(0.35)));
+  goalDisc.rotation.x = -Math.PI / 2;
+  const goalRim = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.46, 48), new THREE.MeshBasicMaterial(additive(0.9)));
+  goalRim.rotation.x = -Math.PI / 2; goalRim.position.y = 0.003;
+  // Columna: cilindro abierto con un degradado que se desvanece hacia arriba y franjas que suben
+  const beamMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uColor: { value: gold }, uTime: { value: 0 }, uPower: { value: 0.5 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uTime; uniform float uPower; varying vec2 vUv; void main(){ float fade = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.6); float bands = 0.55 + 0.45 * sin((vUv.y * 9.0 - uTime * 2.2) * 6.2831); float a = fade * bands * uPower; gl_FragColor = vec4(uColor * (0.6 + bands * 0.6), a); }',
+  });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 3, 40, 1, true), beamMat);
+  beam.position.y = 1.5;
+  const goalRings = [0, 1, 2].map(() => { const r = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.42, 48), new THREE.MeshBasicMaterial(additive(0.7))); r.rotation.x = -Math.PI / 2; goal.add(r); return r; });
+  goal.add(goalDisc, goalRim, beam);
+  let goalHot = false;
+  function stepGoal(t) {
+    const speed = goalHot ? 0.75 : 0.35, height = goalHot ? 3 : 1.6;
+    goalRings.forEach((r, i) => {
+      const ph = (t * speed + i / goalRings.length) % 1;
+      r.position.y = ph * height;
+      r.scale.setScalar(1 - ph * 0.25);
+      r.material.opacity = (1 - ph) * (goalHot ? 0.9 : 0.55);
+    });
+    beamMat.uniforms.uTime.value = t;
+    beamMat.uniforms.uPower.value = goalHot ? 0.95 : 0.4;
+    beam.scale.y = goalHot ? 1 : 0.55; beam.position.y = 1.5 * beam.scale.y;
+    goalDisc.material.opacity = (goalHot ? 0.55 : 0.3) + Math.sin(t * 4) * 0.1;
+  }
 
   // ---------- Ciudad ----------
   const city = buildCity({ C, board: [W / 2 + 0.5 + 2.5, H / 2 + 0.5 + 2.5], podium: { outline: OUTLINE, height: LIFT, front: Z0 + B }, tiles: floorTile(), small });
@@ -149,10 +180,10 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     // Salas 3×2: la carta gira para que «M-0x» se lea de izquierda a derecha
     g.rotation.y = cols > rows ? -Math.PI / 2 : 0;
     const square = room.common;
-    const backGeo = square ? new THREE.PlaneGeometry(2.5, 2.5) : new THREE.PlaneGeometry(1.6, 2.4);
+    const backGeo = square ? new THREE.PlaneGeometry(2.8, 2.8) : new THREE.PlaneGeometry(1.8, 2.7);
     const back = new THREE.Mesh(backGeo, new THREE.MeshBasicMaterial({ map: tex(cardBack(room.level, room.common)), color: 0xbfbfbf, transparent: true }));
     back.rotation.x = -Math.PI / 2;
-    const frontGeo = square ? new THREE.PlaneGeometry(1.75, 2.62) : new THREE.PlaneGeometry(1.6, 2.4);
+    const frontGeo = square ? new THREE.PlaneGeometry(1.86, 2.79) : new THREE.PlaneGeometry(1.8, 2.7);
     const front = new THREE.Mesh(frontGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
     // Boca abajo hasta que se gira; en salas apaisadas se lee girando la cabeza hacia la izquierda
     front.rotation.set(Math.PI / 2, 0, cols > rows ? 0 : Math.PI);
@@ -369,23 +400,29 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   function setFree(on) {
     free = on;
     controls.maxPolarAngle = on ? 1.4 : 0.38;
-    controls.maxDistance = on ? 110 : 70;
+    controls.maxDistance = on ? 120 : 70;
+    bounds = on ? cityBounds : boardBounds; // en vista libre se puede salir a recorrer la ciudad
     if (!on) {
       const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
       sph.phi = Math.min(sph.phi, 0.3);
-      fly = { t: 0, fromT: controls.target.clone(), toT: controls.target.clone(), fromP: camera.position.clone(), toP: controls.target.clone().add(new THREE.Vector3().setFromSpherical(sph)) };
+      const back = boardBounds.clampPoint(controls.target, new THREE.Vector3());
+      sph.theta = 0;
+      fly = { t: 0, fromT: controls.target.clone(), toT: back, fromP: camera.position.clone(), toP: back.clone().add(new THREE.Vector3().setFromSpherical(sph)) };
     }
   }
-  const bounds = new THREE.Box3(new THREE.Vector3(-W / 2, LIFT, -H / 2), new THREE.Vector3(W / 2, LIFT, H / 2));
+  const boardBounds = new THREE.Box3(new THREE.Vector3(-W / 2, LIFT, -H / 2), new THREE.Vector3(W / 2, LIFT, H / 2));
+  const cityBounds = new THREE.Box3(new THREE.Vector3(-110, 0, -90), new THREE.Vector3(110, LIFT, 90));
+  let bounds = boardBounds;
   controls.addEventListener('change', () => {
     const t = controls.target, c = bounds.clampPoint(t, new THREE.Vector3());
     const d = c.sub(t); t.add(d); camera.position.add(d);
   });
-  function focus([r, c], dist = 16) {
+  function focus([r, c], dist = 16, reset = false) {
     const [x, z] = cellToXZ(r, c);
     const to = new THREE.Vector3(x, LIFT, z);
     const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
-    sph.radius = dist; sph.phi = Math.min(sph.phi, 0.22);
+    sph.radius = dist; sph.phi = reset ? 0.2 : Math.min(sph.phi, 0.22);
+    if (reset) sph.theta = 0; // norte arriba, como al empezar
     fly = { t: 0, fromT: controls.target.clone(), toT: to, fromP: camera.position.clone(), toP: to.clone().add(new THREE.Vector3().setFromSpherical(sph)) };
     if (reduce) { fly.t = 1; }
   }
@@ -459,7 +496,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     elapsed += dt;
     if (!reduce) city.update(small ? dt * 0.6 : dt);
     stepAnims(dtA); stepFlips(dtA); stepFly(dtA); stepZoom(dtA);
-    goal.material.opacity = 0.55 + Math.sin(elapsed * 3) * 0.25;
+    stepGoal(elapsed);
     tokens.forEach((t) => { if (t.ring.material.opacity > 0) t.ring.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.06); });
     if (intro) {
       introT += reduce ? 0 : dt * 0.05;
@@ -474,7 +511,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   return {
     debugCamera: (pos, look) => { controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI / 2; camera.position.set(...pos); controls.target.set(...look); controls.update(); },
     setPlayers, placeAll, setTurn, animateMove, setRoom, setReachable, showPath, focus, setIntro, resize,
-    onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; }, onStep: (fn) => { onStep = fn; }, setDropped, setFree,
+    onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; }, onStep: (fn) => { onStep = fn; }, setDropped, setFree, setGoalHot: (on) => { goalHot = !!on; },
     pause: () => { running = false; }, resume: () => { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } },
   };
 }

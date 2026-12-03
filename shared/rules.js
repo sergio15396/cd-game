@@ -141,11 +141,24 @@ function paths(state, from, budget) {
   return out;
 }
 
+// Miles con punto siempre (toLocaleString no agrupa los números de cuatro cifras en español)
+export const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const goalOf = (p) => CHARACTERS[p.char].goal;
 function addCredits(state, events, p, amount, why) {
   if (!amount) return;
   p.credits = Math.max(0, p.credits + amount);
   events.push({ type: 'credits', player: p.id, amount, why });
+  // Aviso a todos cuando alguien junta (o pierde) el botín de su objetivo
+  const ready = p.credits >= goalOf(p);
+  if (ready && !p.lootReady) {
+    p.lootReady = true;
+    events.push({ type: 'lootReady', player: p.id });
+    log(state, events, `${p.name} ya tiene el botín: corre hacia la salida del Main Hall.`, p.id, 'end');
+  } else if (!ready && p.lootReady) {
+    p.lootReady = false;
+    events.push({ type: 'lootLost', player: p.id });
+    log(state, events, `${p.name} ya no tiene el botín completo.`, p.id, 'lose');
+  }
   if (p.char === 'runner' && !p.runnerBonus && p.credits >= RUNNER_THRESHOLD) {
     p.runnerBonus = true; p.bonus += 1;
     log(state, events, `${p.name} desbloquea su habilidad: +1 permanente al combate.`, p.id, 'loot');
@@ -155,7 +168,7 @@ function checkWin(state, events, p) {
   if (p.pos[0] === GOAL[0] && p.pos[1] === GOAL[1] && p.credits >= goalOf(p)) {
     state.phase = 'finished'; state.winner = p.id; state.pending = null;
     events.push({ type: 'win', player: p.id });
-    log(state, events, `${p.name} sale del complejo con ${p.credits.toLocaleString('es-ES')} créditos y gana la partida.`, p.id, 'end');
+    log(state, events, `${p.name} sale del complejo con ${fmt(p.credits)} créditos y gana la partida.`, p.id, 'end');
     return true;
   }
   return false;
@@ -243,8 +256,8 @@ export function applyAction(input, action) {
               pend.result.treasure = t;
               room.treasure = null;
             }
-            if (room.dropped) { pend.result.recovered = room.dropped; addCredits(state, events, p, room.dropped, 'recuperado'); log(state, events, `${p.name} recupera ${room.dropped.toLocaleString('es-ES')} créditos perdidos en la sala.`, p.id, 'loot'); room.dropped = 0; }
-            if (t?.type === 'credits') log(state, events, `${p.name} se lleva ${t.amount.toLocaleString('es-ES')} créditos.`, p.id, 'loot');
+            if (room.dropped) { pend.result.recovered = room.dropped; addCredits(state, events, p, room.dropped, 'recuperado'); log(state, events, `${p.name} recupera ${fmt(room.dropped)} créditos perdidos en la sala.`, p.id, 'loot'); room.dropped = 0; }
+            if (t?.type === 'credits') log(state, events, `${p.name} se lleva ${fmt(t.amount)} créditos.`, p.id, 'loot');
             pend.stage = 'done';
             if (checkWin(state, events, p)) return { state, events };
           } else {
@@ -264,7 +277,7 @@ export function applyAction(input, action) {
           events.push({ type: 'retreat', player: p.id, to: p.pos });
           pend.result.penalty = { die: d, kind: pen.kind, lost };
           pend.stage = 'done';
-          log(state, events, pen.kind === 'ninguna' ? `${p.name} escapa sin perder nada.` : `${p.name} sufre una herida ${pen.kind} y deja ${lost.toLocaleString('es-ES')} créditos en la sala.`, p.id, 'lose');
+          log(state, events, pen.kind === 'ninguna' ? `${p.name} escapa sin perder nada.` : `${p.name} sufre una herida ${pen.kind} y deja ${fmt(lost)} créditos en la sala.`, p.id, 'lose');
           return { state, events };
         }
         return fail('El combate ya está resuelto');
@@ -292,7 +305,7 @@ export function applyAction(input, action) {
         pend.stage = 'done';
         pend.result = { winner: winner.id, loser: loser.id, stolen, rolls: { [a.id]: ra, [b.id]: rb } };
         events.push({ type: 'pvpResult', ...pend.result });
-        log(state, events, `${winner.name} gana la emboscada (${Math.max(ra, rb)} contra ${Math.min(ra, rb)}) y se lleva ${stolen.toLocaleString('es-ES')} créditos. ${loser.name} pierde su próximo turno.`, winner.id, 'pvp');
+        log(state, events, `${winner.name} gana la emboscada (${Math.max(ra, rb)} contra ${Math.min(ra, rb)}) y se lleva ${fmt(stolen)} créditos. ${loser.name} pierde su próximo turno.`, winner.id, 'pvp');
         return { state, events };
       }
       return fail('No hay nada que tirar');

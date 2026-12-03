@@ -11,7 +11,7 @@ const prefs = {
   music: { on: read('cd-music') !== 'off', vol: Number(read('cd-vol') ?? 20) },
   sfx: { on: read('cd-sfx') !== 'off', vol: Number(read('cd-sfx-vol') ?? 60) },
 };
-let musicSrc = null, musicLoading = null, musicUrl = '';
+let musicSrc = null, musicLoading = null, musicUrl = '', tensionUrl = '', calmGain, tenseGain, intense = false;
 
 function ensure() {
   if (ctx) return ctx;
@@ -20,6 +20,9 @@ function ensure() {
   // Un compresor suave para que los golpes no saturen sobre la música
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(master);
   musicGain = ctx.createGain(); musicGain.gain.value = 0; musicGain.connect(comp);
+  // Dos versiones del tema, mismo tempo y misma duración, sonando a la vez: se pasa de una a otra
+  calmGain = ctx.createGain(); calmGain.connect(musicGain);
+  tenseGain = ctx.createGain(); tenseGain.gain.value = 0; tenseGain.connect(musicGain);
   sfxGain = ctx.createGain(); sfxGain.gain.value = level('sfx'); sfxGain.connect(comp);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -31,8 +34,12 @@ async function startMusic() {
   ensure();
   await ctx.resume();
   if (!musicSrc && !musicLoading) {
-    musicLoading = fetch(musicUrl).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((buf) => {
-      musicSrc = ctx.createBufferSource(); musicSrc.buffer = buf; musicSrc.loop = true; musicSrc.connect(musicGain); musicSrc.start();
+    const load = (url) => fetch(url).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b));
+    musicLoading = Promise.all([load(musicUrl), load(tensionUrl).catch(() => null)]).then(([calm, tense]) => {
+      const at = ctx.currentTime + 0.05;
+      musicSrc = ctx.createBufferSource(); musicSrc.buffer = calm; musicSrc.loop = true; musicSrc.connect(calmGain); musicSrc.start(at);
+      if (tense) { const t = ctx.createBufferSource(); t.buffer = tense; t.loop = true; t.connect(tenseGain); t.start(at); }
+      setIntense(intense);
     }).catch(() => { musicLoading = null; });
   }
   await musicLoading;
@@ -43,6 +50,14 @@ function applyLevels() {
   musicGain.gain.setTargetAtTime(level('music'), ctx.currentTime, 0.1);
   sfxGain.gain.setTargetAtTime(level('sfx'), ctx.currentTime, 0.05);
   if (level('music') > 0) startMusic();
+}
+
+// Con el botín conseguido por alguien suena solo la versión intensa; si se pierde, vuelve la normal
+export function setIntense(on) {
+  intense = !!on;
+  if (!ctx || !calmGain) return;
+  calmGain.gain.setTargetAtTime(intense ? 0 : 1, ctx.currentTime, 0.6);
+  tenseGain.gain.setTargetAtTime(intense ? 1 : 0, ctx.currentTime, 0.6);
 }
 
 // ---------- Efectos ----------
@@ -84,6 +99,7 @@ export function sfx(name) {
 export function initAudio(root) {
   if (!root) return;
   musicUrl = root.dataset.src;
+  tensionUrl = root.dataset.tension;
   const btn = root.querySelector('.sound__toggle'), panel = root.querySelector('.sound__panel');
   const rows = { music: root.querySelector('[data-ch="music"]'), sfx: root.querySelector('[data-ch="sfx"]') };
   const paint = () => {
