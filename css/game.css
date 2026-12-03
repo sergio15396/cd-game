@@ -1,7 +1,7 @@
 /* Hallmark · v2.0.0 · theme: custom (sistema de la web cd-web) · genre: atmospheric · scope: app · paper: oklch(14% 0.03 278) · accent: oklch(80% 0.075 212) · display: Archivo (expanded 125, 800) · body: Archivo · hero: el complejo 3D girando sobre la ciudad tras la portada · signature: el tablero real en 3D donde se juega, con cartas que se giran y fichas que saltan de casilla en casilla
    critique: pantalla de juego a pantalla completa; la interfaz flota sobre el tablero en paneles del color del papel, sin tarjetas dentro de tarjetas; un único estilo de botón principal; cada operativo lleva el color de su cifra
-   Hallmark · answered F8 · las animaciones son de juego (dados, cartas, fichas) y todas respetan movimiento reducido */
-   Hallmark · answered 29 · el halo de color de retratos y dados es la luz de neón del mundo, no profundidad
+   Hallmark · answered F8 · las animaciones son de juego (dados, cartas, fichas) y todas respetan movimiento reducido
+   Hallmark · answered 29 · el halo de color de retratos y dados es la luz de neón del mundo, no profundidad */
 @import url("tokens.css");
 @import url("base.css");
 
