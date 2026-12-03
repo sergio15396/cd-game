@@ -324,6 +324,16 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   pathMesh.frustumCulled = false;
   pathMesh.renderOrder = 3;
   complex.add(pathMesh);
+  // En el camino previsto, una sala no lleva cuadrado: se sombrea entera con rayas diagonales muy suaves
+  const hatchMat = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color() } },
+    transparent: true, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform vec3 color; varying vec3 vW; void main() { float f = fract((vW.x + vW.z) * 3.0); float a = smoothstep(0.0, 0.08, f) * (1.0 - smoothstep(0.22, 0.3, f)); gl_FragColor = vec4(color, a * 0.13); }',
+  });
+  const hatch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hatchMat, 8);
+  hatch.count = 0; hatch.frustumCulled = false; hatch.renderOrder = 3;
+  complex.add(hatch);
   const yOf = (r, c) => floorH(MAP[r][c]) + 0.02;
   const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
   let reach = new Map();
@@ -342,16 +352,16 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
         roomBase.setMatrixAt(rk, m4.compose(p.set(R.x, y + 0.003, R.z), flat, s.set(R.w - 0.04, R.d - 0.04, 1)));
         const t = 0.1, hw = R.w / 2 - 0.02 - t / 2, hd = R.d / 2 - 0.02 - t / 2;
         const bars = [[R.x, R.z - hd, R.w - 0.04, t, 0], [R.x, R.z + hd, R.w - 0.04, t, 0], [R.x - hw, R.z, t, R.d - 0.04, 0], [R.x + hw, R.z, t, R.d - 0.04, 0]];
-        const col = base.clone().multiplyScalar(fight ? 1.8 : 1.5);
+        const col = base.clone().multiplyScalar(fight ? 1.6 : 1.5);
         bars.forEach(([bx, bz, bw, bd]) => { roomBars.setMatrixAt(bk, m4.compose(p.set(bx, y + 0.006, bz), flat, s.set(bw, bd, 1))); roomBars.setColorAt(bk, col); bk++; });
         if (fight) {
           roomGlow.setMatrixAt(g, m4.compose(p.set(R.x, y + 0.004, R.z), flat, s.set(R.w / 0.46, R.d / 0.46, 1))); // el aro de la textura ocupa el 46 % central
-          roomGlow.setColorAt(g, base.clone().multiplyScalar(0.4));
+          roomGlow.setColorAt(g, base.clone().multiplyScalar(0.18));
           const edges = [[R.x, R.z - R.d / 2 + 0.02, R.w - 0.04, 0], [R.x, R.z + R.d / 2 - 0.02, R.w - 0.04, 0], [R.x - R.w / 2 + 0.02, R.z, R.d - 0.04, Math.PI / 2], [R.x + R.w / 2 - 0.02, R.z, R.d - 0.04, Math.PI / 2]];
           edges.forEach(([ex, ez, len, rot]) => {
             side.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
-            roomCurtain.setMatrixAt(ck, m4.compose(p.set(ex, y - 0.02, ez), side, s.set(len, 0.5, 1)));
-            roomCurtain.setColorAt(ck, base.clone().multiplyScalar(0.55));
+            roomCurtain.setMatrixAt(ck, m4.compose(p.set(ex, y - 0.02, ez), side, s.set(len, 0.3, 1)));
+            roomCurtain.setColorAt(ck, base.clone().multiplyScalar(0.3));
             ck++;
           });
           g++;
@@ -373,15 +383,25 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     showPath(null);
   }
   function showPath(path, color) {
-    if (!path) { pathMesh.count = 0; return; }
+    if (!path) { pathMesh.count = 0; hatch.count = 0; return; }
     const col = (color ? C[color] : C.accent).clone().multiplyScalar(1.8);
-    path.slice(0, 16).forEach(([r, c], k) => {
+    hatchMat.uniforms.color.value.copy(col);
+    let k = 0, h = 0;
+    path.slice(0, 16).forEach(([r, c], i) => {
+      const id = roomAt(r, c);
+      if (id) {
+        if (h >= 8) return;
+        const R = ROOM_RECT.get(id);
+        hatch.setMatrixAt(h++, m4.compose(p.set(R.x, R.y + 0.035, R.z), flat, s.set(R.w - 0.06, R.d - 0.06, 1)));
+        return;
+      }
       const [x, y, z] = spot(r, c);
-      pathMesh.setMatrixAt(k, m4.compose(p.set(x, y + 0.01, z), flat, s.setScalar(k === path.length - 1 ? 1.5 : 0.55)));
+      pathMesh.setMatrixAt(k, m4.compose(p.set(x, y + 0.01, z), flat, s.setScalar(i === path.length - 1 ? 1.5 : 0.55)));
       pathMesh.setColorAt(k, col);
+      k++;
     });
-    pathMesh.count = Math.min(16, path.length);
-    pathMesh.instanceMatrix.needsUpdate = true;
+    pathMesh.count = k; hatch.count = h;
+    pathMesh.instanceMatrix.needsUpdate = hatch.instanceMatrix.needsUpdate = true;
     if (pathMesh.instanceColor) pathMesh.instanceColor.needsUpdate = true;
   }
 
