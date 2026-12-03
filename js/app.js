@@ -201,6 +201,7 @@ let queue = Promise.resolve();
 function onState(msg) { queue = queue.then(() => play(msg.view, msg.events || [])).catch((e) => console.error(e)); }
 
 let started = false;
+let openPlayer = null; // ficha de jugador desplegada en el panel
 async function play(next, events) {
   const prev = view;
   view = next;
@@ -233,7 +234,7 @@ async function play(next, events) {
       case 'turn':
         closeModals();
         if (prev) { syncRooms(true); }
-        if (prev && (mode === 'local' || e.player === game.me)) { sfx('turn'); toast(mode === 'local' ? `Turno de ${nameOf(e.player)}` : 'Tu turno'); board?.focus(view.players.find((p) => p.id === e.player).pos, small ? 20 : 16); }
+        if (prev && (mode === 'local' || e.player === game.me)) { sfx('turn'); board?.focus(view.players.find((p) => p.id === e.player).pos, small ? 20 : 16); }
         break;
       case 'win': playEnding(mode === 'local' || e.player === game.me ? 'victory' : 'defeat'); showVictory(e.player); break;
       case 'ambushBlocked': if (canAct(e.player)) toast(`${nameOf(e.target)} está a salvo de tus emboscadas ${e.left === 1 ? 'un turno más' : `${e.left} turnos más`}`); break;
@@ -287,12 +288,23 @@ function render() {
   $('#players').replaceChildren(...view.players.map((p) => {
     const goal = CHARACTERS[p.char].goal, ready = p.credits >= goal;
     const li = document.createElement('li');
-    li.className = `player player--${p.char}${p.id === cur.id ? ' is-turn' : ''}`;
-    li.innerHTML = `<img class="player__art" src="${art(p.char)}" alt="" width="400" height="600">
+    const open = openPlayer === p.id;
+    li.className = `player player--${p.char}${p.id === cur.id ? ' is-turn' : ''}${open ? ' is-open' : ''}`;
+    const c = CHARACTERS[p.char];
+    // Ficha desplegable hacia la izquierda con lo que no cabe en la pestaña
+    li.innerHTML = `<button type="button" class="player__toggle" aria-expanded="${open}" aria-label="Ficha de ${esc(p.name)}"></button>
+      <div class="player__more" ${open ? '' : 'hidden'}>
+        <p class="player__op">${c.name}</p>
+        <p>${c.desc}</p>
+        <p><strong>Habilidad.</strong> ${c.ability}</p>
+        <dl class="player__stats"><div><dt>Bonificador</dt><dd>${p.bonus ? `+${p.bonus}` : '0'}</dd></div><div><dt>Tesoros</dt><dd>${p.treasures.length}</dd></div><div><dt>Heridas</dt><dd>${p.wounds}</dd></div></dl>
+      </div>
+      <img class="player__art" src="${art(p.char)}" alt="" width="400" height="600">
       <span class="player__name">${esc(p.name)}${mode === 'online' && p.id === game.me ? ' (tú)' : ''}</span>
       <span class="player__credits num">${fmt(p.credits)} / ${fmt(goal)}</span>
       <span class="player__bar" style="--v:${Math.min(1, p.credits / goal).toFixed(3)}"></span>
       <span class="player__tags">${p.bonus ? `<span class="tag">+${p.bonus} al combate</span>` : ''}${p.skip ? '<span class="tag tag--warn">Pierde turno</span>' : ''}${ready ? '<span class="tag tag--gold">Botín listo: al Main Hall</span>' : ''}${p.online === false ? '<span class="tag tag--warn">Sin conexión</span>' : ''}${safeTag(p)}</span>`;
+    li.querySelector('.player__toggle').addEventListener('click', () => { openPlayer = openPlayer === p.id ? null : p.id; sfx('select'); render(); });
     return li;
   }));
   // Registro
@@ -451,7 +463,7 @@ combat.addEventListener('cancel', (e) => e.preventDefault()); // el combate no s
 function stamp(el, text, kind) {
   el.textContent = text;
   el.className = `stamp stamp--${kind}`;
-  fx(el, [{ opacity: 0, transform: 'scale(1.8) rotate(-6deg)' }, { opacity: 1, transform: 'scale(.95) rotate(-3deg)', offset: 0.6 }, { opacity: 1, transform: 'scale(1) rotate(-3deg)' }], { duration: 450, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+  fx(el, [{ opacity: 0, transform: 'translateY(-28px) scale(1.6)' }, { opacity: 1, transform: 'translateY(0) scale(.96)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,1.4,.4,1)' });
 }
 
 async function showRoll(e) {
