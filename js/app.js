@@ -297,7 +297,6 @@ function render() {
         <p class="player__op">${c.name}</p>
         <p>${c.desc}</p>
         <p><strong>Habilidad.</strong> ${c.ability}</p>
-        <dl class="player__stats"><div><dt>Bonificador</dt><dd>${p.bonus ? `+${p.bonus}` : '0'}</dd></div><div><dt>Tesoros</dt><dd>${p.treasures.length}</dd></div><div><dt>Heridas</dt><dd>${p.wounds}</dd></div></dl>
       </div>
       <img class="player__art" src="${art(p.char)}" alt="" width="400" height="600">
       <span class="player__name">${esc(p.name)}${mode === 'online' && p.id === game.me ? ' (tú)' : ''}</span>

@@ -7,8 +7,8 @@
 
 @font-face { font-family: "Archivo"; src: url("../fonts/archivo-latin-wdth-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
 
-/* Cursores propios: flecha de neón, mano para lo que se pulsa y punto de mira sobre el tablero */
-:root { --cursor: url("../img/ui/cursor.svg") 3 2, auto; --cursor-hand: url("../img/ui/cursor-hand.svg") 3 2, pointer; --cursor-target: url("../img/ui/cursor-target.svg") 16 16, crosshair; }
+/* Cursores propios: un rombo de neón, relleno sobre lo que se pulsa, y un visor de esquinas sobre el tablero */
+:root { --cursor: url("../img/ui/cursor.svg") 12 12, auto; --cursor-hand: url("../img/ui/cursor-hand.svg") 12 12, pointer; --cursor-target: url("../img/ui/cursor-target.svg") 14 14, crosshair; }
 html { cursor: var(--cursor); }
 a, button, summary, label, select { cursor: var(--cursor-hand); }
 
@@ -167,10 +167,6 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
 .player__more[hidden] { display: none; }
 .player__more strong { color: var(--color-ink); }
 .player__op { font-family: var(--font-display); font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: var(--text-lg); line-height: 1; color: var(--op); }
-.player__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs); margin: 0; }
-.player__stats div { display: grid; gap: 0; padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-control); background: var(--color-paper-3); }
-.player__stats dt { font-size: var(--text-xs); color: var(--color-muted); }
-.player__stats dd { margin: 0; font-weight: 800; color: var(--color-ink); }
 @keyframes more-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 .player__art { grid-row: 1 / -1; width: 52px; height: 64px; object-fit: cover; object-position: 50% 8%; border-radius: var(--radius-control); background: color-mix(in oklab, var(--op) 25%, var(--color-paper)); }
 .player__name { font-weight: 700; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
