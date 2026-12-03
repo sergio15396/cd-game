@@ -324,12 +324,12 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   pathMesh.frustumCulled = false;
   pathMesh.renderOrder = 3;
   complex.add(pathMesh);
-  // Camino previsto: cada casilla y cada sala por la que pasa se cubre con una cuadrícula muy fina y suave
+  // Camino previsto: cada casilla y cada sala por la que pasa se tiñe con un velo translúcido del color del personaje
   const hatchMat = new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color() } },
     transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'uniform vec3 color; varying vec3 vW; void main() { vec2 g = abs(fract(vW.xz * 5.0 + 0.5) - 0.5) / fwidth(vW.xz * 5.0); float a = 1.0 - min(min(g.x, g.y), 1.0); gl_FragColor = vec4(color, a * 0.28); }',
+    fragmentShader: 'uniform vec3 color; varying vec3 vW; void main() { gl_FragColor = vec4(color, 0.3); }',
   });
   const hatch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hatchMat, 24);
   hatch.count = 0; hatch.frustumCulled = false; hatch.renderOrder = 3;
@@ -385,7 +385,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   function showPath(path, color) {
     pathMesh.count = 0;
     if (!path) { hatch.count = 0; return; }
-    hatchMat.uniforms.color.value.copy((color ? C[color] : C.accent).clone().multiplyScalar(1.8));
+    hatchMat.uniforms.color.value.copy((color ? C[color] : C.accent).clone().multiplyScalar(1.2));
     let h = 0;
     path.slice(0, 24).forEach(([r, c]) => {
       const id = roomAt(r, c);
