@@ -211,7 +211,7 @@ export function applyAction(input, action) {
         room.status = 'revealed';
         events.push({ type: 'reveal', room: id, monster: room.monster });
         events.push({ type: 'combat', player: p.id, room: id });
-        log(state, events, `${p.name} entra en una sala de nivel ${ROOM_BY_ID[id].level} y se enfrenta a ${MONSTERS[room.monster].name}.`, p.id, 'enter');
+        log(state, events, `${p.name} entra en una ${ROOM_BY_ID[id].common ? 'sala común de' : 'sala de'} nivel ${ROOM_BY_ID[id].level} y se enfrenta a ${MONSTERS[room.monster].name}.`, p.id, 'enter');
         return { state, events };
       }
       if (checkWin(state, events, p)) return { state, events };

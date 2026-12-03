@@ -432,7 +432,7 @@ function openCombat() {
   $('#combatFront').alt = `Carta de ${m.name}`;
   $('#combatCard').getAnimations().forEach((a) => a.cancel());
   $('#combatCard').className = `flipcard${room.common ? ' is-square' : ''}`;
-  $('#combatChips').innerHTML = chip(room.common ? `Sala gris · nivel ${room.level}` : `Nivel ${room.level}`, `l${room.level}`)
+  $('#combatChips').innerHTML = chip(room.common ? `Sala común · nivel ${room.level}` : `Nivel ${room.level}`, `l${room.level}`)
     + (info.dropped ? chip(`Botín extra +${fmt(info.dropped)}`, 'gold') : '')
     + (canAct(pl.id) ? '' : chip(`Lucha ${esc(pl.name)}`));
   $('#scoreVal').textContent = '?'; $('#scoreVal').className = 'score__val';

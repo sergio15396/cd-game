@@ -199,7 +199,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     const rows = Math.max(...rs) - Math.min(...rs) + 1, cols = Math.max(...cs) - Math.min(...cs) + 1;
     const [x, z] = cellToXZ((Math.min(...rs) + Math.max(...rs)) / 2, (Math.min(...cs) + Math.max(...cs)) / 2);
     const g = new THREE.Group();
-    g.position.set(x, floorH(MAP[room.cells[0][0]][room.cells[0][1]]) + 0.012, z); // encima de su suelo (las grises son más altas)
+    g.position.set(x, floorH(MAP[room.cells[0][0]][room.cells[0][1]]) + 0.012, z); // encima de su suelo (las comunes son más altas)
     // Salas 3×2: la carta gira para que «M-0x» se lea de izquierda a derecha
     g.rotation.y = cols > rows ? -Math.PI / 2 : 0;
     const square = room.common;
@@ -241,12 +241,18 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   }
 
   // ---------- Casillas iluminadas ----------
+  // Cada casilla alcanzable: una base oscura que apaga el color del suelo y encima un marco de neón.
+  // Así se lee igual sobre pasillos claros que sobre salas amarillas o rojas. Las entradas a salas con
+  // monstruo llevan el marco en blanco: ahí empieza un combate.
   const MAXH = 400;
-  const hl = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.86, 0.86), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending }), MAXH);
-  hl.count = 0;
-  hl.frustumCulled = false; // su número de casillas cambia: sin esto desaparecen según el encuadre
-  hl.renderOrder = 2;
-  complex.add(hl);
+  const squareRing = (outer, inner) => {
+    const sh = new THREE.Shape([[-outer, -outer], [outer, -outer], [outer, outer], [-outer, outer]].map(([x, y]) => new THREE.Vector2(x, y)));
+    sh.holes.push(new THREE.Path([[-inner, -inner], [-inner, inner], [inner, inner], [inner, -inner]].map(([x, y]) => new THREE.Vector2(x, y))));
+    return new THREE.ShapeGeometry(sh);
+  };
+  const hlBase = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: C.paper, transparent: true, opacity: 0.55, depthWrite: false }), MAXH);
+  const hl = new THREE.InstancedMesh(squareRing(0.43, 0.33), new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, toneMapped: false, depthWrite: false }), MAXH);
+  [hlBase, hl].forEach((m, i) => { m.count = 0; m.frustumCulled = false; m.renderOrder = 2 + i; complex.add(m); }); // su número cambia: sin esto desaparecen según el encuadre
   const pathMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }), 16);
   pathMesh.count = 0;
   pathMesh.frustumCulled = false;
@@ -263,15 +269,16 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
       if (k >= MAXH) break;
       const r = Math.floor(cellKey / 100), c = cellKey % 100;
       const [x, z] = cellToXZ(r, c);
-      hl.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.004, z), flat, s.set(1, 1, 1)));
+      hlBase.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.003, z), flat, s.set(1, 1, 1)));
+      hl.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.006, z), flat, s.set(1, 1, 1)));
       const room = roomOf.get(cellKey);
-      const col = room && cards.get(room.id).status !== 'cleared' ? (room.common ? C.muted : C[LEVEL_KEY[room.level - 1]]).clone().multiplyScalar(1.4) : base.clone().multiplyScalar(0.9);
-      hl.setColorAt(k, col);
+      const fight = room && cards.get(room.id).status !== 'cleared';
+      hl.setColorAt(k, fight ? new THREE.Color(1.6, 1.6, 1.6) : base.clone().multiplyScalar(1.5));
       void path;
       k++;
     }
-    hl.count = k;
-    hl.instanceMatrix.needsUpdate = true;
+    hl.count = hlBase.count = k;
+    hl.instanceMatrix.needsUpdate = hlBase.instanceMatrix.needsUpdate = true;
     if (hl.instanceColor) hl.instanceColor.needsUpdate = true;
     showPath(null);
   }
@@ -520,6 +527,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     if (!reduce) city.update(small ? dt * 0.6 : dt);
     stepAnims(dtA); stepFlips(dtA); stepFly(dtA); stepZoom(dtA);
     stepGoal(elapsed);
+    hl.material.opacity = 0.78 + Math.sin(elapsed * 4) * 0.22; // el marco late suavemente
     tokens.forEach((t) => { if (t.ring.material.opacity > 0) t.ring.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.06); });
     if (intro) {
       introT += reduce ? 0 : dt * 0.05;
