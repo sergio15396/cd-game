@@ -324,12 +324,12 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   pathMesh.frustumCulled = false;
   pathMesh.renderOrder = 3;
   complex.add(pathMesh);
-  // Camino previsto: cada casilla y cada sala por la que pasa se sombrea con rayas diagonales finas y suaves
+  // Camino previsto: cada casilla y cada sala por la que pasa se cubre con una cuadrícula muy fina y suave
   const hatchMat = new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color() } },
     transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'uniform vec3 color; varying vec3 vW; void main() { float f = fract((vW.x + vW.z) * 5.0); float a = smoothstep(0.0, 0.05, f) * (1.0 - smoothstep(0.12, 0.17, f)); gl_FragColor = vec4(color, a * 0.2); }',
+    fragmentShader: 'uniform vec3 color; varying vec3 vW; void main() { vec2 g = abs(fract(vW.xz * 5.0 + 0.5) - 0.5) / fwidth(vW.xz * 5.0); float a = 1.0 - min(min(g.x, g.y), 1.0); gl_FragColor = vec4(color, a * 0.28); }',
   });
   const hatch = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hatchMat, 24);
   hatch.count = 0; hatch.frustumCulled = false; hatch.renderOrder = 3;
