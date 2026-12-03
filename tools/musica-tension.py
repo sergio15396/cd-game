@@ -1,11 +1,11 @@
-# CyberDungeon · tema de tensión (botín conseguido): darksynth original, generado por síntesis (sin muestras ni material de terceros): libre de derechos.
+# CyberDungeon · tema de tensión (alguien tiene el botín): darksynth original más rápido y agresivo, generado por síntesis (sin muestras ni material de terceros): libre de derechos.
 # 124 BPM, la menor con giros frigios (Si bemol) y dominante (Mi): bajo distorsionado en semicorcheas,
 # batería contundente con palmas, acordes cortados, melodía de sierra saturada, puente con subida de ruido.
 import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 from scipy.io import wavfile
 SR = 44100
-BPM = 112
+BPM = 136
 BEAT = 60 / BPM
 STEP = BEAT / 4
 BAR = 4 * BEAT
@@ -96,7 +96,7 @@ for b, sec in enumerate(SECTIONS):
             n = int(STEP * SR * 0.95); tt = np.arange(n) / SR
             raw = saw(f * 0.996, n, rng.random()) + saw(f * 1.004, n, rng.random())
             fc = 150 + (2200 * ACC[s] * open_) * np.exp(-tt * 28)
-            sig = np.tanh(svf_lp(raw, fc, 0.25) * 2.6) * adsr(n, 0.002, 0.08, 0.7, 0.01)
+            sig = np.tanh(svf_lp(raw, fc, 0.22) * 3.4) * adsr(n, 0.002, 0.08, 0.7, 0.01)
             add(bass, t0 + s * STEP, sig * 0.3)
             if BASSPAT[s] == 0:
                 add(sub, t0 + s * STEP, np.sin(2 * np.pi * f / 2 * tt) * adsr(n, 0.003, 0.05, 0.8, 0.01) * 0.32)

@@ -123,6 +123,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   const goal = new THREE.Group();
   goal.position.set(gx, FLOOR.H + 0.015, gz);
   complex.add(goal);
+  goal.visible = false;
   const additive = (opacity) => ({ color: gold, toneMapped: false, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const goalDisc = new THREE.Mesh(new THREE.CircleGeometry(0.44, 48), new THREE.MeshBasicMaterial(additive(0.35)));
   goalDisc.rotation.x = -Math.PI / 2;
@@ -511,7 +512,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   return {
     debugCamera: (pos, look) => { controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI / 2; camera.position.set(...pos); controls.target.set(...look); controls.update(); },
     setPlayers, placeAll, setTurn, animateMove, setRoom, setReachable, showPath, focus, setIntro, resize,
-    onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; }, onStep: (fn) => { onStep = fn; }, setDropped, setFree, setGoalHot: (on) => { goalHot = !!on; },
+    onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; }, onStep: (fn) => { onStep = fn; }, setDropped, setFree, setGoalHot: (on) => { goalHot = !!on; goal.visible = goalHot; }, // la salida solo aparece cuando alguien tiene el botín
     pause: () => { running = false; }, resume: () => { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } },
   };
 }

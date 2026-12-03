@@ -94,6 +94,7 @@ function log(state, events, text, p = null, k = 'info') {
 
 function startTurn(state, events) {
   const p = current(state);
+  p.turns = (p.turns || 0) + 1;            // turnos jugados: miden la espera entre emboscadas
   state.moves = CHARACTERS[p.char].movement;
   events.push({ type: 'turn', player: p.id });
   log(state, events, `Turno de ${p.name}.`, p.id, 'turn');
@@ -144,6 +145,9 @@ function paths(state, from, budget) {
 // Miles con punto siempre (toLocaleString no agrupa los números de cuatro cifras en español)
 export const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const goalOf = (p) => CHARACTERS[p.char].goal;
+export const AMBUSH_COOLDOWN = 3;
+// Turnos propios que le faltan a «p» para poder volver a emboscar a «target» (0 = ya puede)
+export const ambushWait = (p, target) => Math.max(0, (p.cool?.[target.id] || 0) - (p.turns || 0));
 function addCredits(state, events, p, amount, why) {
   if (!amount) return;
   p.credits = Math.max(0, p.credits + amount);
@@ -210,9 +214,16 @@ export function applyAction(input, action) {
         return { state, events };
       }
       if (checkWin(state, events, p)) return { state, events };
-      // Emboscada: solo en pasillo (el Main Hall es zona segura) y con un único rival en la casilla
+      // Emboscada: en pasillos y en el Main Hall, con un único rival en la casilla. A la misma víctima
+      // no se la puede volver a emboscar hasta pasados AMBUSH_COOLDOWN turnos propios.
       const others = state.players.filter((o) => o !== p && o.pos[0] === to[0] && o.pos[1] === to[1]);
-      if (others.length === 1 && isCorridor(...to) && !isHall(...to)) {
+      if (others.length === 1 && isCorridor(...to)) {
+        const left = ambushWait(p, others[0]);
+        if (left > 0) {
+          events.push({ type: 'ambushBlocked', player: p.id, target: others[0].id, left });
+          if (state.moves <= 0) endTurn(state, events);
+          return { state, events };
+        }
         state.pending = { kind: 'ambush', player: p.id, target: others[0].id };
         events.push({ type: 'ambush', player: p.id, target: others[0].id });
         return { state, events };
@@ -231,6 +242,7 @@ export function applyAction(input, action) {
         return { state, events };
       }
       state.pending = { kind: 'pvp', player: p.id, target: target.id, stage: 'attacker', rolls: {} };
+      (p.cool ||= {})[target.id] = (p.turns || 0) + AMBUSH_COOLDOWN;
       events.push({ type: 'pvp', player: p.id, target: target.id });
       log(state, events, `${p.name} embosca a ${target.name}.`, p.id, 'pvp');
       return { state, events };

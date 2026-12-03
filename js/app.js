@@ -3,9 +3,9 @@
 // la acción que el jugador pide y espera la respuesta.
 import { createBoard, webglOk } from './board3d.js';
 import { LocalGame, OnlineGame, createRoom } from './transport.js';
-import { reachable, ROOM_BY_ID, fmt } from '../shared/rules.js';
+import { reachable, ROOM_BY_ID, fmt, ambushWait } from '../shared/rules.js';
 import { CHARACTERS, CHARACTER_IDS, MONSTERS, cardBack } from '../shared/data.js';
-import { initAudio, sfx, setIntense } from './audio.js';
+import { initAudio, sfx, setIntense, playEnding, audioDebug } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -228,14 +228,15 @@ async function play(next, events) {
       case 'roll': await showRoll(e); break;
       case 'ambush': openAmbush(e); break;
       case 'pvp': openPvp(e); break;
-      case 'tie': $('#pvpResult').textContent = `Empate a ${e.value}: se vuelve a tirar.`; await wait(900); resetPvpDice(); updatePvpButton(); break;
+      case 'tie': stamp($('#pvpStamp'), `Empate a ${e.value}`, 'safe'); await wait(1100); resetPvpDice(); $('#pvpStamp').textContent = ''; updatePvpButton(); break;
       case 'pvpResult': showPvpResult(e); break;
       case 'turn':
         closeModals();
         if (prev) { syncRooms(true); }
         if (prev && (mode === 'local' || e.player === game.me)) { sfx('turn'); toast(mode === 'local' ? `Turno de ${nameOf(e.player)}` : 'Tu turno'); board?.focus(view.players.find((p) => p.id === e.player).pos, small ? 20 : 16); }
         break;
-      case 'win': sfx('victory'); showVictory(e.player); break;
+      case 'win': playEnding(mode === 'local' || e.player === game.me ? 'victory' : 'defeat'); showVictory(e.player); break;
+      case 'ambushBlocked': if (canAct(e.player)) toast(`${nameOf(e.target)} está a salvo de tus emboscadas ${e.left === 1 ? 'un turno más' : `${e.left} turnos más`}`); break;
       case 'lootReady': alertBanner(`<b class="who who--${charOf(e.player)}">${esc(nameOf(e.player))}</b> tiene el botín. Va hacia la salida del Main Hall`); sfx('alarm'); break;
       case 'lootLost': toast(`${nameOf(e.player)} ya no tiene el botín completo`); break;
       default: break;
@@ -255,6 +256,14 @@ function alertBanner(html) {
   el.hidden = false;
   fx(el, [{ opacity: 0, transform: 'translate(-50%, -12px) scale(.96)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.85 }, { opacity: 0, transform: 'translate(-50%, -8px)' }], { duration: 4200 });
   clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 4200);
+}
+
+// Protección tras una emboscada: se ve desde el punto de vista de quien juega (el del turno en local)
+function safeTag(p) {
+  const me = mode === 'online' ? view.players.find((x) => x.id === game.me) : actor();
+  if (!me || me.id === p.id) return '';
+  const left = ambushWait(me, p);
+  return left ? `<span class="tag tag--safe">A salvo de ti: ${left === 1 ? '1 turno' : `${left} turnos`}</span>` : '';
 }
 
 function render() {
@@ -283,7 +292,7 @@ function render() {
       <span class="player__name">${esc(p.name)}${mode === 'online' && p.id === game.me ? ' (tú)' : ''}</span>
       <span class="player__credits num">${fmt(p.credits)} / ${fmt(goal)}</span>
       <span class="player__bar" style="--v:${Math.min(1, p.credits / goal).toFixed(3)}"></span>
-      <span class="player__tags">${p.bonus ? `<span class="tag">+${p.bonus} al combate</span>` : ''}${p.skip ? '<span class="tag tag--warn">Pierde turno</span>' : ''}${ready ? '<span class="tag tag--gold">Botín listo: al Main Hall</span>' : ''}${p.online === false ? '<span class="tag tag--warn">Sin conexión</span>' : ''}</span>`;
+      <span class="player__tags">${p.bonus ? `<span class="tag">+${p.bonus} al combate</span>` : ''}${p.skip ? '<span class="tag tag--warn">Pierde turno</span>' : ''}${ready ? '<span class="tag tag--gold">Botín listo: al Main Hall</span>' : ''}${p.online === false ? '<span class="tag tag--warn">Sin conexión</span>' : ''}${safeTag(p)}</span>`;
     return li;
   }));
   // Registro
@@ -393,6 +402,8 @@ function throwDie(el, v) {
 }
 
 // ---------- Combate contra una sala ----------
+// Lo justo en texto: el nombre del monstruo, fichas con lo que importa y un sello con el resultado
+const chip = (text, kind = '') => `<span class="chip-i${kind ? ` chip-i--${kind}` : ''}">${text}</span>`;
 const combat = $('#combat');
 function openCombat() {
   const pend = view.pending;
@@ -401,17 +412,21 @@ function openCombat() {
   const m = MONSTERS[info.monster];
   $('#combatOp').src = art(pl.char);
   $('#combatOpBox').className = `portrait portrait--${pl.char}`;
-  $('#combat-h').textContent = room.common ? `Sala gris · nivel ${room.level}` : `Sala de nivel ${room.level}`;
+  $('#combat-h').textContent = m.name;
   $('#combatBack').src = cardBack(room.level, room.common);
   $('#combatFront').src = m.image;
   $('#combatFront').alt = `Carta de ${m.name}`;
   $('#combatCard').getAnimations().forEach((a) => a.cancel());
   $('#combatCard').className = `flipcard${room.common ? ' is-square' : ''}`;
-  $('#combatNeed').innerHTML = `<em>${m.name}</em> pide un <strong>${m.need[pl.char]}</strong> a ${CHARACTERS[pl.char].name}${pl.bonus ? `. Sumas <strong>+${pl.bonus}</strong>` : ''}.${info.dropped ? `<br>Botín extra en la sala: <strong class="gold">+${fmt(info.dropped)} créditos</strong>` : ''}`;
+  $('#combatChips').innerHTML = chip(room.common ? `Sala gris · nivel ${room.level}` : `Nivel ${room.level}`, `l${room.level}`)
+    + (pl.bonus ? chip(`+${pl.bonus} al combate`, 'cyan') : '')
+    + (info.dropped ? chip(`Botín extra +${fmt(info.dropped)}`, 'gold') : '')
+    + (canAct(pl.id) ? '' : chip(`Lucha ${esc(pl.name)}`));
   $('#scoreVal').textContent = '?'; $('#scoreVal').className = 'score__val';
   $('#scoreNeed').textContent = m.need[pl.char];
   $('#combatDice').innerHTML = dieHtml('die--a') + dieHtml('die--b');
-  $('#combatResult').textContent = canAct(pl.id) ? 'Tira cuando estés listo.' : `${pl.name} está luchando.`;
+  $('#combatStamp').textContent = ''; $('#combatStamp').className = 'stamp';
+  $('#combatResult').innerHTML = '';
   setCombatButton();
   if (!combat.open) { combat.showModal(); enter($('#combatFight')); sfx('flip'); }
   // La carta se gira nada más entrar: se lucha sabiendo contra quién
@@ -420,7 +435,7 @@ function openCombat() {
 function setCombatButton() {
   const pend = view.pending, btn = $('#combatBtn');
   if (!pend || pend.kind !== 'pve') return;
-  btn.textContent = pend.stage === 'attack' ? 'Tirar dados' : pend.stage === 'penalty' ? 'Tirar dado de penalización' : 'Continuar';
+  btn.textContent = pend.stage === 'attack' ? 'Tirar dados' : pend.stage === 'penalty' ? 'Tirar penalización' : 'Continuar';
   btn.hidden = !canAct(pend.player);
   btn.disabled = false;
 }
@@ -431,15 +446,17 @@ $('#combatBtn').addEventListener('click', () => {
   game.send({ type: pend.stage === 'done' ? 'continue' : 'roll', player: pend.player });
 });
 combat.addEventListener('cancel', (e) => e.preventDefault()); // el combate no se cierra con Escape
+function stamp(el, text, kind) {
+  el.textContent = text;
+  el.className = `stamp stamp--${kind}`;
+  fx(el, [{ opacity: 0, transform: 'scale(1.8) rotate(-6deg)' }, { opacity: 1, transform: 'scale(.95) rotate(-3deg)', offset: 0.6 }, { opacity: 1, transform: 'scale(1) rotate(-3deg)' }], { duration: 450, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+}
 
 async function showRoll(e) {
   if (e.stage === 'pvp') return showPvpRoll(e);
   if (!combat.open) openCombat();
-  const pl = view.players.find((p) => p.id === e.player);
   const score = $('#combatScore');
   if (e.stage === 'attack') {
-    const m = MONSTERS[e.monster];
-    $('#combatResult').textContent = '';
     sfx('roll');
     $('#combatDice').querySelectorAll('.die3d').forEach((d, i) => throwDie(d, e.dice[i]));
     await wait(1300);
@@ -454,14 +471,17 @@ async function showRoll(e) {
       $('#combatCard').classList.add('is-defeated');
       pulse($('#combatOpBox'));
       sfx('hit'); setTimeout(() => sfx(res?.treasure ? 'coins' : 'win'), 250);
-      $('#combatResult').innerHTML = `<span class="win">${esc(m.name)} cae</span>.${res?.treasure ? `<br>Tesoro: <strong>${res.treasure.type === 'credits' ? `${fmt(res.treasure.amount)} créditos` : `+${res.treasure.modifier} al combate`}</strong>.` : ''}${res?.recovered ? `<br>Recuperas <strong>${fmt(res.recovered)}</strong> créditos.` : ''}`;
-      if (res?.treasure) floatText(score, res.treasure.type === 'credits' ? `+${fmt(res.treasure.amount)}` : `+${res.treasure.modifier} combate`, 'win');
+      stamp($('#combatStamp'), 'Victoria', 'win');
+      $('#combatResult').innerHTML = (res?.treasure ? chip(res.treasure.type === 'credits' ? `Tesoro +${fmt(res.treasure.amount)}` : `+${res.treasure.modifier} al combate`, 'gold') : '')
+        + (res?.recovered ? chip(`Recuperas +${fmt(res.recovered)}`, 'gold') : '');
+      if (res?.treasure) floatText(score, res.treasure.type === 'credits' ? `+${fmt(res.treasure.amount)}` : `+${res.treasure.modifier}`, 'win');
     } else {
       flash($('#combatFlash'), 'l1');
       shake($('#combatOpBox'));
       fx($('#combatCard'), [{ transform: 'scale(1)' }, { transform: 'scale(1.08)', filter: 'drop-shadow(0 0 24px var(--color-l1)) brightness(1.3)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 700 });
       sfx('hit'); setTimeout(() => sfx('lose'), 200);
-      $('#combatResult').innerHTML = `<span class="lose">${esc(m.name)} te derrota</span>.<br>Tira el dado de penalización.`;
+      stamp($('#combatStamp'), 'Derrota', 'lose');
+      $('#combatResult').innerHTML = chip('Toca el dado de penalización', 'red');
     }
   } else {
     $('#combatDice').innerHTML = dieHtml('die--pen');
@@ -469,9 +489,9 @@ async function showRoll(e) {
     sfx('roll');
     throwDie($('#combatDice .die3d'), e.dice[0]);
     await wait(1350);
-    const txt = e.penalty === 'ninguna' ? 'Sales sin heridas y sin perder créditos.' : `Herida <strong>${e.penalty}</strong>: ${e.lost ? `pierdes <strong>${fmt(e.lost)}</strong> créditos, que quedan en la sala` : 'no tenías créditos que perder'}.`;
     if (e.lost) { floatText(score, `-${fmt(e.lost)}`, 'lose'); flash($('#combatFlash'), 'l1'); shake($('#combatOpBox')); sfx('hit'); }
-    $('#combatResult').innerHTML = `${txt}<br>Retrocedes una casilla.`;
+    stamp($('#combatStamp'), e.penalty === 'ninguna' ? 'Sin heridas' : `Herida ${e.penalty}`, e.penalty === 'ninguna' ? 'safe' : 'lose');
+    $('#combatResult').innerHTML = (e.lost ? chip(`−${fmt(e.lost)} créditos`, 'red') : '') + chip('Retrocedes 1 casilla');
   }
   setCombatButton();
 }
@@ -480,7 +500,7 @@ async function showRoll(e) {
 const ambush = $('#ambush');
 function openAmbush(e) {
   if (!canAct(e.player)) return;
-  $('#ambushText').innerHTML = `<strong>${esc(nameOf(e.target))}</strong> está en tu casilla. Cada uno tira dos dados: quien saque más se lleva el <strong>25 %</strong> de los créditos del otro, y el que pierde se queda un turno sin jugar.`;
+  $('#ambushText').innerHTML = `<strong>${esc(nameOf(e.target))}</strong> está en tu casilla. Dos dados cada uno: quien gana se lleva el <strong>25 %</strong> de los créditos del otro y el que pierde se queda un turno sin jugar.`;
   ambush.showModal();
   sfx('alarm');
 }
@@ -494,12 +514,13 @@ function openPvp(e) {
   $('#pvpA').src = art(ca); $('#pvpABox').className = `portrait portrait--${ca}`; $('#pvpAName').textContent = nameOf(e.player);
   $('#pvpB').src = art(cb); $('#pvpBBox').className = `portrait portrait--${cb}`; $('#pvpBName').textContent = nameOf(e.target);
   resetPvpDice();
-  $('#pvpResult').textContent = '';
+  $('#pvpStamp').textContent = ''; $('#pvpStamp').className = 'stamp';
+  $('#pvpResult').innerHTML = '';
   updatePvpButton();
   if (!pvp.open) { pvp.showModal(); enter($('#pvpFight')); sfx('flip'); }
 }
 function resetPvpDice() {
-  ['A', 'B'].forEach((k) => { $(`#pvp${k}Dice`).innerHTML = dieHtml('die--a') + dieHtml('die--b'); $(`#pvp${k}Val`).textContent = '?'; $(`#pvp${k}Val`).className = 'score__val'; });
+  ['A', 'B'].forEach((k) => { $(`#pvp${k}Dice`).innerHTML = dieHtml('die--a') + dieHtml('die--b'); $(`#pvp${k}Val`).textContent = '?'; $(`#pvp${k}Val`).className = 'score__val'; $(`#pvp${k}Chips`).innerHTML = ''; });
 }
 function updatePvpButton() {
   const pend = view.pending, btn = $('#pvpBtn');
@@ -508,7 +529,10 @@ function updatePvpButton() {
   btn.textContent = pend.stage === 'done' ? 'Continuar' : mode === 'local' ? `Tira ${nameOf(roller)}` : 'Tirar dados';
   btn.hidden = !canAct(roller);
   btn.disabled = false;
-  if (pend.stage !== 'done' && !canAct(roller)) $('#pvpResult').textContent = `Le toca tirar a ${nameOf(roller)}.`;
+  if (pend.stage !== 'done' && !canAct(roller)) $('#pvpResult').innerHTML = chip(`Tira ${esc(nameOf(roller))}`);
+  // Se ilumina el lado al que le toca tirar
+  $('#pvpABox').classList.toggle('is-turn', pend.stage === 'attacker');
+  $('#pvpBBox').classList.toggle('is-turn', pend.stage === 'target');
 }
 $('#pvpBtn').addEventListener('click', () => {
   const pend = view.pending;
@@ -525,7 +549,7 @@ async function showPvpRoll(e) {
   await wait(1300);
   countUp($(`#pvp${k}Val`), e.total);
   pulse($(`#pvp${k}Box`));
-  $('#pvpResult').innerHTML = `<strong>${esc(nameOf(e.player))}</strong> saca ${e.total}${e.bonus ? ` (con +${e.bonus})` : ''}.`;
+  $('#pvpResult').innerHTML = '';
   await wait(500);
   updatePvpButton();
 }
@@ -533,10 +557,13 @@ function showPvpResult(e) {
   const kw = e.winner === view.pending?.player ? 'A' : 'B', kl = kw === 'A' ? 'B' : 'A';
   $(`#pvp${kw}Val`).className = 'score__val is-win'; $(`#pvp${kl}Val`).className = 'score__val is-lose';
   flash($('#pvpFlash'), charOf(e.winner));
-  sfx('hit'); setTimeout(() => sfx(e.stolen ? 'coins' : 'win'), 250);
   pulse($(`#pvp${kw}Box`)); shake($(`#pvp${kl}Box`));
+  sfx('hit'); setTimeout(() => sfx(e.stolen ? 'coins' : 'win'), 250);
   if (e.stolen) { floatText($(`#pvp${kw}Val`).parentElement, `+${fmt(e.stolen)}`, 'win'); floatText($(`#pvp${kl}Val`).parentElement, `-${fmt(e.stolen)}`, 'lose'); }
-  $('#pvpResult').innerHTML = `<span class="win">${esc(nameOf(e.winner))}</span> gana y se lleva <strong>${fmt(e.stolen)}</strong> créditos. <em>${esc(nameOf(e.loser))}</em> pierde su próximo turno.`;
+  stamp($('#pvpStamp'), `Gana ${nameOf(e.winner)}`, 'win');
+  $(`#pvp${kw}Chips`).innerHTML = chip(`+${fmt(e.stolen)}`, 'gold');
+  $(`#pvp${kl}Chips`).innerHTML = chip(`−${fmt(e.stolen)}`, 'red') + chip('Pierde turno', 'red');
+  $('#pvpResult').innerHTML = '';
   updatePvpButton();
 }
 
@@ -573,5 +600,5 @@ show('scr-title');
 
 // Ganchos de prueba: ?debug=1 expone el estado para las pruebas automáticas
 if (new URLSearchParams(location.search).has('debug')) {
-  window.cd = { board, get view() { return view; }, get game() { return game; }, reachable: (id) => [...reachable(view, id).entries()] };
+  window.cd = { board, audio: audioDebug, get view() { return view; }, get game() { return game; }, reachable: (id) => [...reachable(view, id).entries()] };
 }

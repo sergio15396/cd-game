@@ -11,6 +11,7 @@ const prefs = {
   music: { on: read('cd-music') !== 'off', vol: Number(read('cd-vol') ?? 20) },
   sfx: { on: read('cd-sfx') !== 'off', vol: Number(read('cd-sfx-vol') ?? 60) },
 };
+let ended = false;
 let musicSrc = null, musicLoading = null, musicUrl = '', tensionUrl = '', calmGain, tenseGain, intense = false;
 
 function ensure() {
@@ -20,7 +21,7 @@ function ensure() {
   // Un compresor suave para que los golpes no saturen sobre la música
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(master);
   musicGain = ctx.createGain(); musicGain.gain.value = 0; musicGain.connect(comp);
-  // Dos versiones del tema, mismo tempo y misma duración, sonando a la vez: se pasa de una a otra
+  // Dos temas sonando a la vez en bucle (el normal y el de tensión, más rápido y agresivo): se pasa de uno a otro
   calmGain = ctx.createGain(); calmGain.connect(musicGain);
   tenseGain = ctx.createGain(); tenseGain.gain.value = 0; tenseGain.connect(musicGain);
   sfxGain = ctx.createGain(); sfxGain.gain.value = level('sfx'); sfxGain.connect(comp);
@@ -55,10 +56,25 @@ function applyLevels() {
 // Con el botín conseguido por alguien suena solo la versión intensa; si se pierde, vuelve la normal
 export function setIntense(on) {
   intense = !!on;
-  if (!ctx || !calmGain) return;
-  calmGain.gain.setTargetAtTime(intense ? 0 : 1, ctx.currentTime, 0.6);
-  tenseGain.gain.setTargetAtTime(intense ? 1 : 0, ctx.currentTime, 0.6);
+  if (!ctx || !calmGain || ended) return;
+  calmGain.gain.setTargetAtTime(intense ? 0 : 1, ctx.currentTime, 0.5);
+  tenseGain.gain.setTargetAtTime(intense ? 1 : 0, ctx.currentTime, 0.5);
 }
+
+// Final de partida: se apaga el tema y suena una vez la música de victoria o la de derrota
+export async function playEnding(kind) {
+  ended = true;
+  if (!ctx || !calmGain) return;
+  calmGain.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
+  tenseGain.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
+  try {
+    const buf = await fetch(`audio/cyberdungeon-${kind}.mp3?v=1`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b));
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const g = ctx.createGain(); g.gain.value = 1.2; src.connect(g); g.connect(musicGain);
+    src.start(ctx.currentTime + 0.5);
+  } catch { /* sin música de final */ }
+}
+export const audioDebug = () => ({ intense, calm: calmGain?.gain.value, tense: tenseGain?.gain.value, state: ctx?.state, loaded: !!musicSrc });
 
 // ---------- Efectos ----------
 function osc(type, f0, f1, t0, dur, vol, dest = sfxGain) {

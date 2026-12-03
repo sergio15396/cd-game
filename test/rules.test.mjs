@@ -48,6 +48,22 @@ t('no se mueve fuera de turno ni más allá del movimiento', () => {
   assert.ok(opts.length > 0 && opts.every((p) => p.length <= CHARACTERS[cur.char].movement));
 });
 
+t('no se embosca a la misma víctima hasta pasados 3 turnos propios; el Main Hall también vale', () => {
+  let s = createGame({ seed: 'amb', players: [{ id: 'a', name: 'Ana Luz 1', char: 'runner' }, { id: 'b', name: 'B', char: 'hacker' }] });
+  s.turn = 0; s.players[0].turns = 1; s.players[1].turns = 1; s.moves = 5;
+  const meet = () => { const A = s.players[0], B = s.players[1]; B.pos = [13, 27]; A.pos = [13, 26]; s.turn = 0; s.pending = null; s.moves = 5; return applyAction(s, { type: 'move', player: 'a', to: [13, 27] }); };
+  let r = meet();
+  assert.ok(r.events.some((e) => e.type === 'ambush'), 'emboscada en el Main Hall');
+  s = r.state;
+  s = applyAction(s, { type: 'ambush', player: 'a', accept: true }).state;
+  // se resuelve la emboscada
+  for (let k = 0; k < 20 && s.pending?.stage !== 'done'; k++) s = applyAction(s, { type: 'roll', player: s.pending.stage === 'attacker' ? 'a' : 'b' }).state;
+  s = applyAction(s, { type: 'continue', player: 'a' }).state;
+  const attackTurn = s.players[0].cool.b - 3, blocked = [];
+  for (let k = 1; k <= 3; k++) { s.players[0].turns = attackTurn + k; r = meet(); blocked.push(r.events.some((e) => e.type === 'ambushBlocked')); s = r.state; s.pending = null; }
+  assert.deepEqual(blocked, [true, true, false]); // los dos turnos siguientes protegido; al tercero, ya se puede
+});
+
 // Partidas completas con decisiones al azar: ningún error inesperado, invariantes siempre ciertas
 t('60 partidas simuladas sin romper reglas', () => {
   let finished = 0, combats = 0, pvps = 0;

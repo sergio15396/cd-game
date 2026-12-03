@@ -12,8 +12,9 @@ Es la versión rehecha de [dungeon-test](https://github.com/sergio15396/dungeon-
 - **Combate:** tiras dos dados y les sumas tus bonificadores. Si igualas o superas la cifra que la carta pide a tu operativo, te llevas el tesoro de la sala y los créditos que otros perdieron en ella.
   - Si pierdes, tiras el dado de penalización: con 1–3 es herida grave y pierdes el 10 % de tus créditos; con 4–5 es herida leve y pierdes el 5 %; con 6 no pierdes nada.
   - Los créditos perdidos se quedan en la sala y tú retrocedes una casilla.
-- **Emboscadas:** si terminas en la misma casilla de pasillo que otro jugador, puedes atacarle. El Main Hall es zona segura. Cada uno tira dos dados: quien gana se lleva el 25 % de los créditos del otro, y el que pierde se queda un turno sin jugar.
-- **Victoria:** gana quien vuelve a la casilla dorada del Main Hall con los créditos de su objetivo: Runner 20.000, Hacker 30.000 y Ex-Op 10.000. El Runner gana +1 permanente al combate al llegar a 10.000.
+- **Emboscadas:** si terminas en la misma casilla de pasillo o del Main Hall que otro jugador, puedes atacarle. Cada uno tira dos dados: quien gana se lleva el 25 % de los créditos del otro, y el que pierde se queda un turno sin jugar. A la misma víctima no se la puede volver a emboscar hasta pasados tres turnos propios; el panel de jugadores muestra cuánto falta.
+- **Botín:** cuando alguien junta los créditos de su objetivo, se avisa a todos, la música pasa a un tema de tensión y aparece la salida dorada en el Main Hall.
+- **Victoria:** gana quien vuelve a esa casilla del Main Hall con los créditos de su objetivo: Runner 20.000, Hacker 30.000 y Ex-Op 10.000. El Runner gana +1 permanente al combate al llegar a 10.000.
 
 ## Estructura
 
@@ -58,4 +59,4 @@ Si además quieres el juego en GitHub Pages, pon esa dirección en `DEPLOYED`, d
 
 ## Créditos
 
-Proyecto Intermodular DAW de Juan Martín y Sergio Reyes. La música es un tema original generado por síntesis, sin derechos de terceros.
+Proyecto Intermodular DAW de Juan Martín y Sergio Reyes. La música (tema principal, tema de tensión y finales de victoria y derrota) y los efectos de sonido son originales, generados por síntesis y sin derechos de terceros; los generadores están en `tools/`.
