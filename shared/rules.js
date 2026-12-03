@@ -199,6 +199,7 @@ export function applyAction(input, action) {
       if (!path) return fail('No puedes llegar ahí este turno');
       const from = path.length > 1 ? path[path.length - 2] : [...p.pos];
       p.pos = [...to];
+      if (path.some(([r, c]) => !isHall(r, c))) p.leftHall = true; // ya ha salido alguna vez del Main Hall
       state.moves -= path.length;
       events.push({ type: 'move', player: p.id, path });
       const id = roomAt(...to);
@@ -214,10 +215,12 @@ export function applyAction(input, action) {
         return { state, events };
       }
       if (checkWin(state, events, p)) return { state, events };
-      // Emboscada: en pasillos y en el Main Hall, con un único rival en la casilla. A la misma víctima
-      // no se la puede volver a emboscar hasta pasados AMBUSH_COOLDOWN turnos propios.
+      // Emboscada: en pasillos y, cuando todos han salido ya alguna vez, también en el Main Hall; con un
+      // único rival en la casilla. A la misma víctima no se la puede volver a emboscar hasta pasados
+      // AMBUSH_COOLDOWN turnos propios.
       const others = state.players.filter((o) => o !== p && o.pos[0] === to[0] && o.pos[1] === to[1]);
-      if (others.length === 1 && isCorridor(...to)) {
+      const hallOpen = state.players.every((o) => o.leftHall);
+      if (others.length === 1 && isCorridor(...to) && (!isHall(...to) || hallOpen)) {
         const left = ambushWait(p, others[0]);
         if (left > 0) {
           events.push({ type: 'ambushBlocked', player: p.id, target: others[0].id, left });

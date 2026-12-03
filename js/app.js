@@ -405,6 +405,8 @@ function throwDie(el, v) {
 // Lo justo en texto: el nombre del monstruo, fichas con lo que importa y un sello con el resultado
 const chip = (text, kind = '') => `<span class="chip-i${kind ? ` chip-i--${kind}` : ''}">${text}</span>`;
 const combat = $('#combat');
+// El bonificador de combate va sobre el retrato del operativo, arriba a la derecha
+function setBonus(sel, n) { const el = $(sel); el.hidden = !n; el.textContent = n ? `+${n}` : ''; el.setAttribute('aria-label', n ? `Bonificador de combate +${n}` : ''); }
 function openCombat() {
   const pend = view.pending;
   const room = ROOM_BY_ID[pend.room], info = view.rooms[pend.room];
@@ -412,6 +414,7 @@ function openCombat() {
   const m = MONSTERS[info.monster];
   $('#combatOp').src = art(pl.char);
   $('#combatOpBox').className = `portrait portrait--${pl.char}`;
+  setBonus('#combatOpBoxBonus', pl.bonus);
   $('#combat-h').textContent = m.name;
   $('#combatBack').src = cardBack(room.level, room.common);
   $('#combatFront').src = m.image;
@@ -419,7 +422,6 @@ function openCombat() {
   $('#combatCard').getAnimations().forEach((a) => a.cancel());
   $('#combatCard').className = `flipcard${room.common ? ' is-square' : ''}`;
   $('#combatChips').innerHTML = chip(room.common ? `Sala gris · nivel ${room.level}` : `Nivel ${room.level}`, `l${room.level}`)
-    + (pl.bonus ? chip(`+${pl.bonus} al combate`, 'cyan') : '')
     + (info.dropped ? chip(`Botín extra +${fmt(info.dropped)}`, 'gold') : '')
     + (canAct(pl.id) ? '' : chip(`Lucha ${esc(pl.name)}`));
   $('#scoreVal').textContent = '?'; $('#scoreVal').className = 'score__val';
@@ -513,6 +515,8 @@ function openPvp(e) {
   const ca = charOf(e.player), cb = charOf(e.target);
   $('#pvpA').src = art(ca); $('#pvpABox').className = `portrait portrait--${ca}`; $('#pvpAName').textContent = nameOf(e.player);
   $('#pvpB').src = art(cb); $('#pvpBBox').className = `portrait portrait--${cb}`; $('#pvpBName').textContent = nameOf(e.target);
+  setBonus('#pvpABoxBonus', view.players.find((p) => p.id === e.player).bonus);
+  setBonus('#pvpBBoxBonus', view.players.find((p) => p.id === e.target).bonus);
   resetPvpDice();
   $('#pvpStamp').textContent = ''; $('#pvpStamp').className = 'stamp';
   $('#pvpResult').innerHTML = '';

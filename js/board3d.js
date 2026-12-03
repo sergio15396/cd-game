@@ -75,6 +75,28 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   // terminan abajo en 26,95; la franja superior, los dos salientes y la muesca derecha siguen el dibujo.
   const L = 0.05, Rt = 47.95, B = 26.95;
   rects.push([X0 + L, Z0 - 1, Rt - L, 1.06], [X0 + 1.05, Z0 + B - 0.01, 18.95, 28 - B + 0.01], [X0 + 32, Z0 + B - 0.01, 5, 28 - B + 0.01]);
+  // Ningún muro puede tapar una entrada del juego: en cada paso entre casillas que el reglamento permite
+  // (pasillo-sala o sala-sala) se recorta el muro que la imagen original pudiera tener encima.
+  const cut = (r, h) => {
+    const [x, z, w, d] = r, [hx, hz, hw, hd] = h;
+    if (hx >= x + w || hx + hw <= x || hz >= z + d || hz + hd <= z) return [r];
+    const out = [], x1 = x + w, z1 = z + d, ix0 = Math.max(x, hx), ix1 = Math.min(x1, hx + hw);
+    if (hz > z) out.push([x, z, w, hz - z]);
+    if (hz + hd < z1) out.push([x, hz + hd, w, z1 - hz - hd]);
+    const mz0 = Math.max(z, hz), mz1 = Math.min(z1, hz + hd);
+    if (ix0 > x) out.push([x, mz0, ix0 - x, mz1 - mz0]);
+    if (ix1 < x1) out.push([ix1, mz0, x1 - ix1, mz1 - mz0]);
+    return out.filter(([, , ww, dd]) => ww > 0.001 && dd > 0.001);
+  };
+  const ROOM_ID = new Map(); ROOMS.forEach((room) => room.cells.forEach(([r, c]) => ROOM_ID.set(r * 100 + c, room.id)));
+  CONNECTIONS.forEach(([a, b, c, d]) => {
+    const ra = ROOM_ID.get(a * 100 + b);
+    if (ra && ra === ROOM_ID.get(c * 100 + d)) return; // dentro de la misma sala no hay muros
+    const cx = X0 + (b + d) / 2 + 0.5, cz = Z0 + (a + c) / 2 + 0.5;
+    const hole = a === c ? [cx - 0.15, cz - 0.4, 0.3, 0.8] : [cx - 0.4, cz - 0.15, 0.8, 0.3];
+    const next = rects.flatMap((r) => cut(r, hole));
+    rects.length = 0; rects.push(...next);
+  });
   const OUTLINE = [[L, -1], [Rt, -1], [Rt, 11.95], [46.95, 11.95], [46.95, 13.05], [Rt, 13.05], [Rt, B], [37, B], [37, 28], [32, 28], [32, B], [20, B], [20, 28], [1.05, 28], [1.05, 25.95], [L, 25.95]].map(([i, j]) => [X0 + i, Z0 + j]);
   const sides = { pos: [], nrm: [], uv: [], idx: [] }, tops = { pos: [], nrm: [], uv: [], idx: [] };
   const quad = (b, pts, n, uvs) => { const o = b.pos.length / 3; pts.forEach((v) => b.pos.push(...v)); for (let k = 0; k < 4; k++) b.nrm.push(...n); uvs.forEach((u) => b.uv.push(...u)); b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };

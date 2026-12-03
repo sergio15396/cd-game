@@ -120,7 +120,7 @@
   <!-- Combate contra una sala -->
   <dialog class="modal modal--fight" id="combat" aria-labelledby="combat-h">
     <div class="fight" id="combatFight">
-      <figure class="portrait" id="combatOpBox"><img id="combatOp" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
+      <figure class="portrait" id="combatOpBox"><span class="portrait__bonus" id="combatOpBoxBonus" hidden></span><img id="combatOp" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
       <div class="fight__mid">
         <h2 id="combat-h">Combate</h2>
         <div class="chips" id="combatChips"></div>
@@ -148,7 +148,7 @@
   <dialog class="modal modal--fight" id="pvp" aria-labelledby="pvp-h">
     <div class="fight fight--pvp" id="pvpFight">
       <div class="fight__side">
-        <figure class="portrait" id="pvpABox"><img id="pvpA" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
+        <figure class="portrait" id="pvpABox"><span class="portrait__bonus" id="pvpABoxBonus" hidden></span><img id="pvpA" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
         <p class="fight__name" id="pvpAName"></p>
         <p class="score score--small"><span class="score__val" id="pvpAVal">?</span></p>
         <div class="dice dice--small" id="pvpADice"></div>
@@ -161,7 +161,7 @@
         <div class="fight__btns"><button type="button" class="btn btn--big" id="pvpBtn">Tirar dados</button></div>
       </div>
       <div class="fight__side">
-        <figure class="portrait" id="pvpBBox"><img id="pvpB" src="img/operativos/hacker.webp" alt="" width="666" height="1000"></figure>
+        <figure class="portrait" id="pvpBBox"><span class="portrait__bonus" id="pvpBBoxBonus" hidden></span><img id="pvpB" src="img/operativos/hacker.webp" alt="" width="666" height="1000"></figure>
         <p class="fight__name" id="pvpBName"></p>
         <p class="score score--small"><span class="score__val" id="pvpBVal">?</span></p>
         <div class="dice dice--small" id="pvpBDice"></div>

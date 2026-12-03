@@ -48,12 +48,15 @@ t('no se mueve fuera de turno ni más allá del movimiento', () => {
   assert.ok(opts.length > 0 && opts.every((p) => p.length <= CHARACTERS[cur.char].movement));
 });
 
-t('no se embosca a la misma víctima hasta pasados 3 turnos propios; el Main Hall también vale', () => {
+t('Main Hall: sin emboscadas hasta que todos han salido; luego sí. Misma víctima: espera de 3 turnos', () => {
   let s = createGame({ seed: 'amb', players: [{ id: 'a', name: 'Ana Luz 1', char: 'runner' }, { id: 'b', name: 'B', char: 'hacker' }] });
   s.turn = 0; s.players[0].turns = 1; s.players[1].turns = 1; s.moves = 5;
   const meet = () => { const A = s.players[0], B = s.players[1]; B.pos = [13, 27]; A.pos = [13, 26]; s.turn = 0; s.pending = null; s.moves = 5; return applyAction(s, { type: 'move', player: 'a', to: [13, 27] }); };
   let r = meet();
-  assert.ok(r.events.some((e) => e.type === 'ambush'), 'emboscada en el Main Hall');
+  assert.ok(!r.events.some((e) => e.type === 'ambush'), 'sin emboscadas en el Main Hall al empezar');
+  s.players.forEach((pl) => { pl.leftHall = true; });
+  r = meet();
+  assert.ok(r.events.some((e) => e.type === 'ambush'), 'emboscada en el Main Hall cuando todos han salido');
   s = r.state;
   s = applyAction(s, { type: 'ambush', player: 'a', accept: true }).state;
   // se resuelve la emboscada
