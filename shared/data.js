@@ -6,16 +6,19 @@ export const CHARACTERS = {
     id: 'runner', name: 'Runner', movement: 5, goal: 20000,
     ability: 'Con 10.000 créditos gana +1 permanente a todas sus tiradas de combate.',
     desc: 'Equilibrio y progresión constante: cuanto más rico, más fuerte.',
+    pros: '+1 a todas sus tiradas al llegar a 10.000', cons: 'Su ventaja llega a mitad de partida',
   },
   hacker: {
     id: 'hacker', name: 'Hacker', movement: 5, goal: 30000,
     ability: 'Tirada objetivo más baja ante monstruos de nivel alto, ya ajustada en la carta.',
     desc: 'Necesita más créditos que nadie, pero tumba antes a los enemigos poderosos.',
+    pros: 'Monstruos de nivel alto más fáciles', cons: 'Necesita el triple que el Ex-Op',
   },
   exop: {
     id: 'exop', name: 'Ex-Op', movement: 4, goal: 10000,
     ability: 'Sus enemigos son bastante más duros, a cambio del objetivo más bajo.',
     desc: 'Veterano militar con poco movimiento. Para jugadores confiados.',
+    pros: 'El objetivo más bajo: 10.000', cons: 'Una casilla menos y monstruos más duros',
   },
 };
 export const CHARACTER_IDS = ['runner', 'hacker', 'exop'];

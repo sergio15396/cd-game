@@ -100,38 +100,51 @@ function pickCard(char, { taken, mine, clickable }) {
   el.className = `pick pick--${char}${mine ? ' is-mine' : ''}${taken && !mine ? ' is-taken' : ''}`;
   el.innerHTML = `<img src="${art(char)}" alt="" width="400" height="600"><span class="pick__name">${c.name}</span>
     <span class="pick__stats"><span>${c.movement} casillas</span><span>${fmt(c.goal)} créditos</span></span>
+    <span class="pick__traits"><span class="pick__pro"><span aria-hidden="true">+</span> ${c.pros}</span><span class="pick__con"><span aria-hidden="true">−</span> ${c.cons}</span></span>
     <span class="pick__by">${taken ? esc(taken) : 'Libre'}</span>`;
   return el;
 }
 
 // Partida local: de uno a tres asientos en el mismo dispositivo
-let seats = [];
+let seats = [], activeSeat = 0;
 function goLocal(firstName) {
   mode = 'local';
-  seats = [{ name: firstName || 'Jugador 1', char: 'runner' }];
+  seats = [{ name: firstName || 'Jugador 1', char: 'runner' }]; activeSeat = 0;
   show('scr-lobby');
   $('#lobby-h').textContent = 'Partida local';
   $('#roomCodeBox').hidden = true;
   renderLocalLobby();
 }
 function renderLocalLobby() {
-  picksEl.replaceChildren(...CHARACTER_IDS.map((ch) => pickCard(ch, { taken: seats.find((s) => s.char === ch)?.name, clickable: false })));
+  activeSeat = Math.min(activeSeat, seats.length - 1);
+  picksEl.replaceChildren(...CHARACTER_IDS.map((ch) => {
+    const owner = seats.findIndex((s) => s.char === ch);
+    const el = pickCard(ch, { taken: seats[owner]?.name, mine: owner === activeSeat, clickable: true });
+    el.disabled = false; // en local, pulsar una carta ocupada intercambia los personajes
+    el.addEventListener('click', () => {
+      const seat = seats[activeSeat];
+      if (owner >= 0 && owner !== activeSeat) seats[owner].char = seat.char;
+      seat.char = ch; sfx('select'); renderLocalLobby();
+    });
+    return el;
+  }));
   seatsEl.replaceChildren(...seats.map((seat, i) => {
     const row = document.createElement('div');
-    row.className = 'seat';
+    row.className = `seat${seats.length > 1 && i === activeSeat ? ' is-active' : ''}`;
+    row.addEventListener('focusin', () => { if (activeSeat !== i) { activeSeat = i; picksEl.querySelectorAll('.pick').forEach((el, k) => { const mine = seats[i].char === CHARACTER_IDS[k]; el.classList.toggle('is-mine', mine); el.setAttribute('aria-checked', String(mine)); }); seatsEl.querySelectorAll('.seat').forEach((r, k) => r.classList.toggle('is-active', k === i)); } });
     row.innerHTML = `<label class="field seat__name"><span class="visually-hidden">Nombre del jugador ${i + 1}</span><input class="field__input" maxlength="18" value="${esc(seat.name)}"></label>
       <div class="seat__chars" role="radiogroup" aria-label="Operativo del jugador ${i + 1}">${CHARACTER_IDS.map((ch) => `<button type="button" role="radio" class="chip chip--${ch}" data-char="${ch}" aria-checked="${seat.char === ch}" ${seats.some((s, k) => k !== i && s.char === ch) ? 'disabled' : ''}>${CHARACTERS[ch].name}</button>`).join('')}</div>
       ${i > 0 ? `<button type="button" class="icon-btn seat__remove" aria-label="Quitar jugador ${i + 1}">×</button>` : ''}`;
     row.querySelector('input').addEventListener('input', (e) => { seat.name = e.target.value; picksEl.querySelectorAll('.pick__by').forEach(() => {}); });
     row.querySelector('input').addEventListener('change', renderLocalLobby);
-    row.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { seat.char = b.dataset.char; renderLocalLobby(); }));
+    row.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { seat.char = b.dataset.char; activeSeat = i; renderLocalLobby(); }));
     row.querySelector('.seat__remove')?.addEventListener('click', () => { seats.splice(i, 1); renderLocalLobby(); });
     return row;
   }));
   if (seats.length < 3) {
     const add = document.createElement('button');
     add.type = 'button'; add.className = 'btn btn--quiet seat__add'; add.textContent = 'Añadir jugador';
-    add.addEventListener('click', () => { seats.push({ name: `Jugador ${seats.length + 1}`, char: CHARACTER_IDS.find((ch) => !seats.some((s) => s.char === ch)) }); renderLocalLobby(); });
+    add.addEventListener('click', () => { seats.push({ name: `Jugador ${seats.length + 1}`, char: CHARACTER_IDS.find((ch) => !seats.some((s) => s.char === ch)) }); activeSeat = seats.length - 1; renderLocalLobby(); });
     seatsEl.append(add);
   }
   startBtn.disabled = false;

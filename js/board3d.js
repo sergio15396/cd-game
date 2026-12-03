@@ -250,8 +250,8 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     sh.holes.push(new THREE.Path([[-inner, -inner], [-inner, inner], [inner, inner], [inner, -inner]].map(([x, y]) => new THREE.Vector2(x, y))));
     return new THREE.ShapeGeometry(sh);
   };
-  const hlBase = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: C.paper, transparent: true, opacity: 0.55, depthWrite: false }), MAXH);
-  const hl = new THREE.InstancedMesh(squareRing(0.43, 0.33), new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, toneMapped: false, depthWrite: false }), MAXH);
+  const hlBase = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.98, 0.98), new THREE.MeshBasicMaterial({ color: C.paper, transparent: true, opacity: 0.5, depthWrite: false }), MAXH);
+  const hl = new THREE.InstancedMesh(squareRing(0.49, 0.39), new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, toneMapped: false, depthWrite: false }), MAXH);
   [hlBase, hl].forEach((m, i) => { m.count = 0; m.frustumCulled = false; m.renderOrder = 2 + i; complex.add(m); }); // su número cambia: sin esto desaparecen según el encuadre
   const pathMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }), 16);
   pathMesh.count = 0;
@@ -273,7 +273,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
       hl.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.006, z), flat, s.set(1, 1, 1)));
       const room = roomOf.get(cellKey);
       const fight = room && cards.get(room.id).status !== 'cleared';
-      hl.setColorAt(k, fight ? new THREE.Color(1.6, 1.6, 1.6) : base.clone().multiplyScalar(1.5));
+      hl.setColorAt(k, base.clone().multiplyScalar(fight ? 2 : 1.5)); // las entradas a salas, algo más intensas
       void path;
       k++;
     }
