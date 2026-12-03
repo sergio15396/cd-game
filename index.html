@@ -21,16 +21,25 @@
 
   <!-- Barra superior común: marca, música y salida -->
   <header class="top">
-    <a class="wordmark" href="./" aria-label="CyberDungeon, volver al inicio">CyberDungeon</a>
+    <a class="wordmark" href="https://sergio15396.github.io/cd-web/" target="_blank" rel="noopener" aria-label="CyberDungeon, web oficial (se abre en otra pestaña)">CyberDungeon</a>
     <div class="top__tools">
+      <!-- Sonido: música y efectos, cada uno con su silencio y su volumen -->
       <div class="sound" data-src="audio/cyberdungeon-theme.mp3?v=3">
-        <button type="button" class="icon-btn sound__toggle" aria-pressed="false" aria-label="Activar música">
+        <button type="button" class="icon-btn sound__toggle" aria-pressed="false" aria-expanded="false" aria-controls="soundPanel" aria-label="Sonido">
           <svg class="sound__on" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <svg class="sound__off" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="m16.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
-        <div class="sound__panel" id="soundPanel">
-          <button type="button" class="btn btn--quiet sound__mute">Activar</button>
-          <input class="sound__vol" type="range" min="0" max="100" value="20" aria-label="Volumen de la música">
+        <div class="sound__panel" id="soundPanel" role="group" aria-label="Sonido">
+          <div class="sound__row" data-ch="music">
+            <span class="sound__label">Música</span>
+            <button type="button" class="icon-btn sound__mute" aria-pressed="false"><svg class="sound__on" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="sound__off" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="m16.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <input class="sound__vol" type="range" min="0" max="100" value="20" aria-label="Volumen de música">
+          </div>
+          <div class="sound__row" data-ch="sfx">
+            <span class="sound__label">Efectos</span>
+            <button type="button" class="icon-btn sound__mute" aria-pressed="false"><svg class="sound__on" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><svg class="sound__off" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="m16.5 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <input class="sound__vol" type="range" min="0" max="100" value="60" aria-label="Volumen de efectos">
+          </div>
         </div>
       </div>
       <button type="button" class="btn btn--quiet" id="leaveBtn" hidden>Salir</button>
@@ -94,6 +103,9 @@
       <div class="actions">
         <button type="button" class="icon-btn" id="centerBtn" aria-label="Centrar en tu ficha">
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="freeBtn" aria-pressed="false" aria-label="Vista libre">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4.5 0 8 2.2 8 5s-3.5 5-8 5-8-2.2-8-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m2 6 2 2 2.5-1.6M12 13v8M8.5 18l3.5 3 3.5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <button type="button" class="btn" id="endTurnBtn" disabled>Terminar turno</button>
       </div>

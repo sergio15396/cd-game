@@ -5,7 +5,7 @@ import { createBoard, webglOk } from './board3d.js';
 import { LocalGame, OnlineGame, createRoom } from './transport.js';
 import { reachable, ROOM_BY_ID } from '../shared/rules.js';
 import { CHARACTERS, CHARACTER_IDS, MONSTERS, cardBack } from '../shared/data.js';
-import { initMusic } from './music.js';
+import { initAudio, sfx } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -15,13 +15,14 @@ const art = (char) => `img/operativos/${char}.webp`;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wait = (ms) => new Promise((r) => setTimeout(r, reduceMotion ? 0 : ms));
 
-initMusic(document.querySelector('.sound'));
+initAudio(document.querySelector('.sound'));
 
 // ---------- Escenario 3D ----------
 let board = null;
 if (webglOk()) {
   board = createBoard($('#stage'), { small, reduce: reduceMotion });
   board.setIntro(true);
+  board.onStep(() => sfx('step'));
 } else document.body.classList.add('no-3d');
 
 // ---------- Pantallas ----------
@@ -233,9 +234,9 @@ async function play(next, events) {
       case 'turn':
         closeModals();
         if (prev) { syncRooms(true); }
-        if (prev && (mode === 'local' || e.player === game.me)) { toast(mode === 'local' ? `Turno de ${nameOf(e.player)}` : 'Tu turno'); board?.focus(view.players.find((p) => p.id === e.player).pos, small ? 20 : 16); }
+        if (prev && (mode === 'local' || e.player === game.me)) { sfx('turn'); toast(mode === 'local' ? `Turno de ${nameOf(e.player)}` : 'Tu turno'); board?.focus(view.players.find((p) => p.id === e.player).pos, small ? 20 : 16); }
         break;
-      case 'win': showVictory(e.player); break;
+      case 'win': sfx('victory'); showVictory(e.player); break;
       default: break;
     }
   }
@@ -244,13 +245,14 @@ async function play(next, events) {
 
 // El tablero refleja el estado de cada sala; las que cambian se animan
 function syncRooms(animate) {
-  Object.entries(view.rooms).forEach(([id, room]) => board?.setRoom(id, room.status, room.monster, animate));
+  Object.entries(view.rooms).forEach(([id, room]) => { board?.setRoom(id, room.status, room.monster, animate); board?.setDropped(id, room.status === 'cleared' ? 0 : room.dropped); });
 }
 
 function render() {
   if (!view) return;
   const cur = actor();
   board?.placeAll(view.players);
+  Object.entries(view.rooms).forEach(([id, room]) => board?.setDropped(id, room.status === 'cleared' ? 0 : room.dropped));
   board?.setTurn(view.phase === 'playing' ? cur.id : null);
   // Barra del turno
   const myTurn = view.phase === 'playing' && canAct(cur.id) && !view.pending;
@@ -307,6 +309,13 @@ $('#centerBtn').addEventListener('click', () => {
   const me = mode === 'online' ? view?.players.find((p) => p.id === game.me) : actor();
   if (me) board?.focus(me.pos, small ? 20 : 16);
 });
+$('#freeBtn').addEventListener('click', () => {
+  const on = $('#freeBtn').getAttribute('aria-pressed') !== 'true';
+  $('#freeBtn').setAttribute('aria-pressed', String(on));
+  $('#freeBtn').setAttribute('aria-label', on ? 'Volver a la vista cenital' : 'Vista libre');
+  board?.setFree(on);
+  toast(on ? 'Vista libre: arrastra con el botón derecho o con dos dedos para inclinar y girar' : 'Vista cenital');
+});
 $('#logToggle').addEventListener('click', () => {
   const open = $('#logBox').classList.toggle('is-open');
   $('#logToggle').setAttribute('aria-expanded', String(open));
@@ -361,7 +370,7 @@ function throwDie(el, v) {
   cube.style.setProperty('--rx', `${x - 16 + 360 * n}deg`);
   cube.style.setProperty('--ry', `${y + 22 + 360 * n}deg`);
   fx(el, [{ transform: 'translateY(0)' }, { transform: 'translateY(-90px) scale(1.15)', offset: 0.35 }, { transform: 'translateY(0) scale(.95)', offset: 0.7 }, { transform: 'translateY(-16px)', offset: 0.83 }, { transform: 'translateY(0)' }], { duration: 1300, easing: 'ease-out' });
-  setTimeout(() => el.classList.add('is-landed'), reduceMotion ? 0 : 1250);
+  setTimeout(() => { el.classList.add('is-landed'); if (!el.previousElementSibling) sfx('land'); }, reduceMotion ? 0 : 1250);
 }
 
 // ---------- Combate contra una sala ----------
@@ -379,13 +388,13 @@ function openCombat() {
   $('#combatFront').alt = `Carta de ${m.name}`;
   $('#combatCard').getAnimations().forEach((a) => a.cancel());
   $('#combatCard').className = `flipcard${room.common ? ' is-square' : ''}`;
-  $('#combatNeed').innerHTML = `<em>${m.name}</em> pide un <strong>${m.need[pl.char]}</strong> a ${CHARACTERS[pl.char].name}${pl.bonus ? `. Sumas <strong>+${pl.bonus}</strong>` : ''}.`;
+  $('#combatNeed').innerHTML = `<em>${m.name}</em> pide un <strong>${m.need[pl.char]}</strong> a ${CHARACTERS[pl.char].name}${pl.bonus ? `. Sumas <strong>+${pl.bonus}</strong>` : ''}.${info.dropped ? `<br>Botín extra en la sala: <strong class="gold">+${fmt(info.dropped)} créditos</strong>` : ''}`;
   $('#scoreVal').textContent = '?'; $('#scoreVal').className = 'score__val';
   $('#scoreNeed').textContent = m.need[pl.char];
   $('#combatDice').innerHTML = dieHtml('die--a') + dieHtml('die--b');
   $('#combatResult').textContent = canAct(pl.id) ? 'Tira cuando estés listo.' : `${pl.name} está luchando.`;
   setCombatButton();
-  if (!combat.open) { combat.showModal(); enter($('#combatFight')); }
+  if (!combat.open) { combat.showModal(); enter($('#combatFight')); sfx('flip'); }
   // La carta se gira nada más entrar: se lucha sabiendo contra quién
   setTimeout(() => $('#combatCard').classList.add('is-open'), reduceMotion ? 0 : 450);
 }
@@ -412,6 +421,7 @@ async function showRoll(e) {
   if (e.stage === 'attack') {
     const m = MONSTERS[e.monster];
     $('#combatResult').textContent = '';
+    sfx('roll');
     $('#combatDice').querySelectorAll('.die3d').forEach((d, i) => throwDie(d, e.dice[i]));
     await wait(1300);
     countUp($('#scoreVal'), e.total);
@@ -419,28 +429,30 @@ async function showRoll(e) {
     $('#scoreVal').className = `score__val ${e.win ? 'is-win' : 'is-lose'}`;
     pulse(score);
     const res = view.pending?.result;
-    const sum = `${e.dice[0]} + ${e.dice[1]}${e.bonus ? ` + ${e.bonus}` : ''} = <strong>${e.total}</strong>`;
     if (e.win) {
       flash($('#combatFlash'), 'hacker');
       fx($('#combatCard'), [{ transform: 'none', filter: 'none' }, { transform: 'translate(6px,-4px) rotate(2deg)', filter: 'hue-rotate(90deg) brightness(1.8)', offset: 0.2 }, { transform: 'translate(-8px,3px) rotate(-3deg)', filter: 'brightness(.6)', offset: 0.45 }, { transform: 'scale(.96) rotate(-2deg)', filter: 'grayscale(1) brightness(.55)' }], { duration: 800, fill: 'forwards' });
       $('#combatCard').classList.add('is-defeated');
       pulse($('#combatOpBox'));
-      $('#combatResult').innerHTML = `${sum}: <span class="win">${esc(m.name)} cae</span>.${res?.treasure ? ` Tesoro: <strong>${res.treasure.type === 'credits' ? `${fmt(res.treasure.amount)} créditos` : `+${res.treasure.modifier} al combate`}</strong>.` : ''}${res?.recovered ? ` Recuperas <strong>${fmt(res.recovered)}</strong> créditos.` : ''}`;
+      sfx('hit'); setTimeout(() => sfx(res?.treasure ? 'coins' : 'win'), 250);
+      $('#combatResult').innerHTML = `<span class="win">${esc(m.name)} cae</span>.${res?.treasure ? ` Tesoro: <strong>${res.treasure.type === 'credits' ? `${fmt(res.treasure.amount)} créditos` : `+${res.treasure.modifier} al combate`}</strong>.` : ''}${res?.recovered ? ` Recuperas <strong>${fmt(res.recovered)}</strong> créditos.` : ''}`;
       if (res?.treasure) floatText(score, res.treasure.type === 'credits' ? `+${fmt(res.treasure.amount)}` : `+${res.treasure.modifier} combate`, 'win');
     } else {
       flash($('#combatFlash'), 'l1');
       shake($('#combatOpBox'));
       fx($('#combatCard'), [{ transform: 'scale(1)' }, { transform: 'scale(1.08)', filter: 'drop-shadow(0 0 24px var(--color-l1)) brightness(1.3)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 700 });
-      $('#combatResult').innerHTML = `${sum}: <span class="lose">derrota</span>. Tira el dado de penalización.`;
+      sfx('hit'); setTimeout(() => sfx('lose'), 200);
+      $('#combatResult').innerHTML = `<span class="lose">${esc(m.name)} te derrota</span>.<br>Tira el dado de penalización.`;
     }
   } else {
     $('#combatDice').innerHTML = dieHtml('die--pen');
     await wait(40);
+    sfx('roll');
     throwDie($('#combatDice .die3d'), e.dice[0]);
     await wait(1350);
     const txt = e.penalty === 'ninguna' ? 'Sales sin heridas y sin perder créditos.' : `Herida <strong>${e.penalty}</strong>: ${e.lost ? `pierdes <strong>${fmt(e.lost)}</strong> créditos, que quedan en la sala` : 'no tenías créditos que perder'}.`;
-    if (e.lost) { floatText(score, `-${fmt(e.lost)}`, 'lose'); flash($('#combatFlash'), 'l1'); shake($('#combatOpBox')); }
-    $('#combatResult').innerHTML = `Sale un <span class="lose">${e.dice[0]}</span>. ${txt} Retrocedes una casilla.`;
+    if (e.lost) { floatText(score, `-${fmt(e.lost)}`, 'lose'); flash($('#combatFlash'), 'l1'); shake($('#combatOpBox')); sfx('hit'); }
+    $('#combatResult').innerHTML = `${txt}<br>Retrocedes una casilla.`;
   }
   setCombatButton();
 }
@@ -451,6 +463,7 @@ function openAmbush(e) {
   if (!canAct(e.player)) return;
   $('#ambushText').innerHTML = `<strong>${esc(nameOf(e.target))}</strong> está en tu casilla. Cada uno tira dos dados: quien saque más se lleva el <strong>25 %</strong> de los créditos del otro, y el que pierde se queda un turno sin jugar.`;
   ambush.showModal();
+  sfx('alarm');
 }
 $('#ambushYes').addEventListener('click', () => { ambush.close(); game.send({ type: 'ambush', player: view.pending.player, accept: true }); });
 $('#ambushNo').addEventListener('click', () => { ambush.close(); game.send({ type: 'ambush', player: view.pending.player, accept: false }); });
@@ -464,7 +477,7 @@ function openPvp(e) {
   resetPvpDice();
   $('#pvpResult').textContent = '';
   updatePvpButton();
-  if (!pvp.open) { pvp.showModal(); enter($('#pvpFight')); }
+  if (!pvp.open) { pvp.showModal(); enter($('#pvpFight')); sfx('flip'); }
 }
 function resetPvpDice() {
   ['A', 'B'].forEach((k) => { $(`#pvp${k}Dice`).innerHTML = dieHtml('die--a') + dieHtml('die--b'); $(`#pvp${k}Val`).textContent = '?'; $(`#pvp${k}Val`).className = 'score__val'; });
@@ -488,6 +501,7 @@ pvp.addEventListener('cancel', (e) => e.preventDefault());
 async function showPvpRoll(e) {
   if (!pvp.open) openPvp({ player: view.pending.player, target: view.pending.target });
   const k = e.player === view.pending.player ? 'A' : 'B';
+  sfx('roll');
   $(`#pvp${k}Dice`).querySelectorAll('.die3d').forEach((d, i) => throwDie(d, e.dice[i]));
   await wait(1300);
   countUp($(`#pvp${k}Val`), e.total);
@@ -500,6 +514,7 @@ function showPvpResult(e) {
   const kw = e.winner === view.pending?.player ? 'A' : 'B', kl = kw === 'A' ? 'B' : 'A';
   $(`#pvp${kw}Val`).className = 'score__val is-win'; $(`#pvp${kl}Val`).className = 'score__val is-lose';
   flash($('#pvpFlash'), charOf(e.winner));
+  sfx('hit'); setTimeout(() => sfx(e.stolen ? 'coins' : 'win'), 250);
   pulse($(`#pvp${kw}Box`)); shake($(`#pvp${kl}Box`));
   if (e.stolen) { floatText($(`#pvp${kw}Val`).parentElement, `+${fmt(e.stolen)}`, 'win'); floatText($(`#pvp${kl}Val`).parentElement, `-${fmt(e.stolen)}`, 'lose'); }
   $('#pvpResult').innerHTML = `<span class="win">${esc(nameOf(e.winner))}</span> gana y se lleva <strong>${fmt(e.stolen)}</strong> créditos. <em>${esc(nameOf(e.loser))}</em> pierde su próximo turno.`;

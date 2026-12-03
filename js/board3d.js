@@ -145,7 +145,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     const rows = Math.max(...rs) - Math.min(...rs) + 1, cols = Math.max(...cs) - Math.min(...cs) + 1;
     const [x, z] = cellToXZ((Math.min(...rs) + Math.max(...rs)) / 2, (Math.min(...cs) + Math.max(...cs)) / 2);
     const g = new THREE.Group();
-    g.position.set(x, FLOOR.room + 0.012, z);
+    g.position.set(x, floorH(MAP[room.cells[0][0]][room.cells[0][1]]) + 0.012, z); // encima de su suelo (las grises son más altas)
     // Salas 3×2: la carta gira para que «M-0x» se lea de izquierda a derecha
     g.rotation.y = cols > rows ? -Math.PI / 2 : 0;
     const square = room.common;
@@ -154,14 +154,37 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     back.rotation.x = -Math.PI / 2;
     const frontGeo = square ? new THREE.PlaneGeometry(1.75, 2.62) : new THREE.PlaneGeometry(1.6, 2.4);
     const front = new THREE.Mesh(frontGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
-    front.rotation.set(Math.PI / 2, 0, Math.PI); // boca abajo (y del derecho tras el giro) hasta que se gira
+    // Boca abajo hasta que se gira; en salas apaisadas se lee girando la cabeza hacia la izquierda
+    front.rotation.set(Math.PI / 2, 0, cols > rows ? 0 : Math.PI);
     front.position.y = -0.002;
     const flip = new THREE.Group();
     flip.add(back, front);
     g.add(flip);
     complex.add(g);
-    cards.set(room.id, { g, flip, back, front, status: 'hidden', monster: null });
+    // Botín acumulado: créditos que otros perdieron en la sala, flotando sobre la carta
+    const badge = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false, toneMapped: false }));
+    badge.visible = false; badge.renderOrder = 5;
+    badge.position.set(x, 1.4, z);
+    complex.add(badge);
+    cards.set(room.id, { g, flip, back, front, badge, status: 'hidden', monster: null, dropped: 0 });
   });
+
+  function setDropped(id, amount) {
+    const card = cards.get(id);
+    if (!card || card.dropped === amount) return;
+    card.dropped = amount;
+    card.badge.visible = amount > 0;
+    if (!amount) return;
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 160;
+    const g2 = cv.getContext('2d');
+    g2.fillStyle = 'rgba(13,14,29,0.88)'; g2.strokeStyle = `#${C.gold.getHexString()}`; g2.lineWidth = 8;
+    g2.beginPath(); g2.roundRect(8, 8, 496, 144, 40); g2.fill(); g2.stroke();
+    g2.fillStyle = `#${C.gold.getHexString()}`; g2.font = '800 78px Archivo, sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    g2.fillText(`+${amount.toLocaleString('es-ES')}`, 256, 84);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    card.badge.material.map?.dispose(); card.badge.material.map = t; card.badge.material.needsUpdate = true;
+    card.badge.scale.set(2.2, 0.69, 1);
+  }
 
   // ---------- Casillas iluminadas ----------
   const MAXH = 400;
@@ -261,7 +284,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
       const a = t.anim;
       if (!a) return;
       a.u += dt / 0.2;
-      while (a.u >= 1 && a.k < a.pts.length - 1) { a.u -= 1; a.k += 1; }
+      while (a.u >= 1 && a.k < a.pts.length - 1) { a.u -= 1; a.k += 1; onStep?.(); }
       if (a.k >= a.pts.length - 1) {
         const [x, z, y] = a.pts.at(-1);
         t.holder.position.set(x, y, z);
@@ -283,6 +306,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     if (monster && card.monster !== monster) { card.monster = monster; card.front.material.map = tex(MONSTERS[monster].image); card.front.material.needsUpdate = true; }
     const was = card.status;
     card.status = status;
+    if (status === 'cleared') card.badge.visible = false;
     if (status === 'hidden') { card.flip.rotation.set(0, 0, 0); card.flip.position.y = 0; card.g.visible = true; return Promise.resolve(); }
     if (!animate || reduce || was === status) {
       card.flip.rotation.z = status === 'hidden' ? 0 : Math.PI;
@@ -314,6 +338,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   }
 
   // ---------- Cámara ----------
+  let fly = null;
   const controls = new MapControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
@@ -326,12 +351,36 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   controls.target.set(0, LIFT, 0);
   camera.position.set(0, LIFT + 42, 8);
   controls.update();
+  // Zoom suave con la rueda: la rueda fija una distancia objetivo y la cámara se acerca poco a poco
+  let zoomTo = null;
+  controls._handleMouseWheel = (e) => {
+    const d = zoomTo ?? camera.position.distanceTo(controls.target);
+    zoomTo = THREE.MathUtils.clamp(d * Math.exp(Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) * 0.0022), controls.minDistance, controls.maxDistance);
+  };
+  function stepZoom(dt) {
+    if (zoomTo === null) return;
+    const off = camera.position.clone().sub(controls.target);
+    const d = off.length(), next = d + (zoomTo - d) * (1 - Math.exp(-dt * 9));
+    camera.position.copy(controls.target).add(off.setLength(next));
+    if (Math.abs(next - zoomTo) < 0.01) zoomTo = null;
+  }
+  // Vista libre: se puede inclinar y girar la cámara a voluntad; al salir vuelve casi a la vertical
+  let free = false;
+  function setFree(on) {
+    free = on;
+    controls.maxPolarAngle = on ? 1.4 : 0.38;
+    controls.maxDistance = on ? 110 : 70;
+    if (!on) {
+      const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+      sph.phi = Math.min(sph.phi, 0.3);
+      fly = { t: 0, fromT: controls.target.clone(), toT: controls.target.clone(), fromP: camera.position.clone(), toP: controls.target.clone().add(new THREE.Vector3().setFromSpherical(sph)) };
+    }
+  }
   const bounds = new THREE.Box3(new THREE.Vector3(-W / 2, LIFT, -H / 2), new THREE.Vector3(W / 2, LIFT, H / 2));
   controls.addEventListener('change', () => {
     const t = controls.target, c = bounds.clampPoint(t, new THREE.Vector3());
     const d = c.sub(t); t.add(d); camera.position.add(d);
   });
-  let fly = null;
   function focus([r, c], dist = 16) {
     const [x, z] = cellToXZ(r, c);
     const to = new THREE.Vector3(x, LIFT, z);
@@ -346,7 +395,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     const k = THREE.MathUtils.smootherstep(fly.t, 0, 1);
     controls.target.lerpVectors(fly.fromT, fly.toT, k);
     camera.position.lerpVectors(fly.fromP, fly.toP, k);
-    if (fly.t >= 1) fly = null;
+    if (fly.t >= 1) { fly = null; zoomTo = null; }
   }
 
   // Portada: vuelo lento en círculo alrededor del complejo
@@ -369,7 +418,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     const c = Math.round(hit.x + (W - 1) / 2), r = Math.round(hit.z + (H - 1) / 2);
     return r >= 0 && c >= 0 && r < H && c < W ? [r, c] : null;
   }
-  let onPick = null, onHover = null, down = null;
+  let onPick = null, onHover = null, onStep = null, down = null;
   canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) { down = null; return; }
@@ -409,7 +458,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     const dt = Math.min(raw, 0.05), dtA = Math.min(raw, 0.25); // las animaciones de juego no se alargan si el equipo va lento
     elapsed += dt;
     if (!reduce) city.update(small ? dt * 0.6 : dt);
-    stepAnims(dtA); stepFlips(dtA); stepFly(dtA);
+    stepAnims(dtA); stepFlips(dtA); stepFly(dtA); stepZoom(dtA);
     goal.material.opacity = 0.55 + Math.sin(elapsed * 3) * 0.25;
     tokens.forEach((t) => { if (t.ring.material.opacity > 0) t.ring.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.06); });
     if (intro) {
@@ -425,7 +474,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   return {
     debugCamera: (pos, look) => { controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI / 2; camera.position.set(...pos); controls.target.set(...look); controls.update(); },
     setPlayers, placeAll, setTurn, animateMove, setRoom, setReachable, showPath, focus, setIntro, resize,
-    onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; },
+    onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; }, onStep: (fn) => { onStep = fn; }, setDropped, setFree,
     pause: () => { running = false; }, resume: () => { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } },
   };
 }
