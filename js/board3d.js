@@ -342,16 +342,16 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
         roomBase.setMatrixAt(rk, m4.compose(p.set(R.x, y + 0.003, R.z), flat, s.set(R.w - 0.04, R.d - 0.04, 1)));
         const t = 0.1, hw = R.w / 2 - 0.02 - t / 2, hd = R.d / 2 - 0.02 - t / 2;
         const bars = [[R.x, R.z - hd, R.w - 0.04, t, 0], [R.x, R.z + hd, R.w - 0.04, t, 0], [R.x - hw, R.z, t, R.d - 0.04, 0], [R.x + hw, R.z, t, R.d - 0.04, 0]];
-        const col = base.clone().multiplyScalar(fight ? 2.2 : 1.5);
+        const col = base.clone().multiplyScalar(fight ? 1.8 : 1.5);
         bars.forEach(([bx, bz, bw, bd]) => { roomBars.setMatrixAt(bk, m4.compose(p.set(bx, y + 0.006, bz), flat, s.set(bw, bd, 1))); roomBars.setColorAt(bk, col); bk++; });
         if (fight) {
           roomGlow.setMatrixAt(g, m4.compose(p.set(R.x, y + 0.004, R.z), flat, s.set(R.w / 0.46, R.d / 0.46, 1))); // el aro de la textura ocupa el 46 % central
-          roomGlow.setColorAt(g, base.clone().multiplyScalar(0.9));
+          roomGlow.setColorAt(g, base.clone().multiplyScalar(0.4));
           const edges = [[R.x, R.z - R.d / 2 + 0.02, R.w - 0.04, 0], [R.x, R.z + R.d / 2 - 0.02, R.w - 0.04, 0], [R.x - R.w / 2 + 0.02, R.z, R.d - 0.04, Math.PI / 2], [R.x + R.w / 2 - 0.02, R.z, R.d - 0.04, Math.PI / 2]];
           edges.forEach(([ex, ez, len, rot]) => {
             side.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
-            roomCurtain.setMatrixAt(ck, m4.compose(p.set(ex, y - 0.02, ez), side, s.set(len, 1, 1)));
-            roomCurtain.setColorAt(ck, base.clone().multiplyScalar(1.2));
+            roomCurtain.setMatrixAt(ck, m4.compose(p.set(ex, y - 0.02, ez), side, s.set(len, 0.5, 1)));
+            roomCurtain.setColorAt(ck, base.clone().multiplyScalar(0.55));
             ck++;
           });
           g++;
