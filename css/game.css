@@ -113,7 +113,6 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
 .pick--exop { --op: var(--color-exop); }
 .pick img { position: absolute; top: 0; left: 0; width: 100%; height: auto; aspect-ratio: 2 / 3; z-index: -1; mask-image: linear-gradient(0deg, transparent 18%, var(--color-ink) 52%); }
 .pick::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 40%, color-mix(in oklab, var(--color-paper) 85%, transparent) 78%, var(--color-paper)); }
-.pick img { transform: translateY(6%); }
 .pick--runner img { transform: translateY(-11%); } /* su cabeza queda más baja en la ilustración: se iguala con las otras dos */
 .pick__name { font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: var(--text-xl); line-height: 1; }
 .pick__stats { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-md); color: var(--color-ink-2); font-size: var(--text-sm); }

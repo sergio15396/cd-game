@@ -243,7 +243,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   // ---------- Casillas iluminadas ----------
   // Cada casilla alcanzable: una base oscura que apaga el color del suelo y encima un marco de neón.
   // Así se lee igual sobre pasillos claros que sobre salas amarillas o rojas. Las entradas a salas con
-  // monstruo llevan el marco en blanco: ahí empieza un combate.
+  // monstruo llevan además un halo y una cortina de luz del color del personaje: ahí empieza un combate.
   const MAXH = 400;
   const squareRing = (outer, inner) => {
     const sh = new THREE.Shape([[-outer, -outer], [outer, -outer], [outer, outer], [-outer, outer]].map(([x, y]) => new THREE.Vector2(x, y)));
@@ -252,7 +252,27 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   };
   const hlBase = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.98, 0.98), new THREE.MeshBasicMaterial({ color: C.paper, transparent: true, opacity: 0.5, depthWrite: false }), MAXH);
   const hl = new THREE.InstancedMesh(squareRing(0.49, 0.39), new THREE.MeshBasicMaterial({ transparent: true, opacity: 1, toneMapped: false, depthWrite: false }), MAXH);
-  [hlBase, hl].forEach((m, i) => { m.count = 0; m.frustumCulled = false; m.renderOrder = 2 + i; complex.add(m); }); // su número cambia: sin esto desaparecen según el encuadre
+  const glowTex = (() => {
+    const n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n;
+    const g = cv.getContext('2d');
+    g.shadowColor = '#fff'; g.shadowBlur = 22; g.strokeStyle = '#fff'; g.lineWidth = 7;
+    for (let i = 0; i < 3; i++) g.strokeRect(n * 0.27, n * 0.27, n * 0.46, n * 0.46);
+    return new THREE.CanvasTexture(cv);
+  })();
+  const curtainTex = (() => {
+    const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64;
+    const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+    return new THREE.CanvasTexture(cv);
+  })();
+  const glowMat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const hlGlow = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.1, 2.1), glowMat(glowTex), 64);
+  const CURTAIN_H = 0.7;
+  const curtainGeo = new THREE.CylinderGeometry(0.49 * Math.SQRT2, 0.49 * Math.SQRT2, CURTAIN_H, 4, 1, true);
+  curtainGeo.rotateY(Math.PI / 4); curtainGeo.translate(0, CURTAIN_H / 2, 0);
+  const hlCurtain = new THREE.InstancedMesh(curtainGeo, glowMat(curtainTex), 64);
+  [hlBase, hl, hlGlow, hlCurtain].forEach((m, i) => { m.count = 0; m.frustumCulled = false; m.renderOrder = 2 + i; complex.add(m); }); // su número cambia: sin esto desaparecen según el encuadre
   const pathMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }), 16);
   pathMesh.count = 0;
   pathMesh.frustumCulled = false;
@@ -263,7 +283,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   let reach = new Map();
   function setReachable(map, color) {
     reach = map;
-    let k = 0;
+    let k = 0, g = 0;
     const base = (color ? C[color] : C.accent).clone();
     for (const [cellKey, path] of map) {
       if (k >= MAXH) break;
@@ -273,11 +293,21 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
       hl.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.006, z), flat, s.set(1, 1, 1)));
       const room = roomOf.get(cellKey);
       const fight = room && cards.get(room.id).status !== 'cleared';
-      hl.setColorAt(k, base.clone().multiplyScalar(fight ? 2 : 1.5)); // las entradas a salas, algo más intensas
+      hl.setColorAt(k, base.clone().multiplyScalar(fight ? 2.2 : 1.5));
+      if (fight && g < 64) {
+        hlGlow.setMatrixAt(g, m4.compose(p.set(x, yOf(r, c) + 0.004, z), flat, s.set(1, 1, 1)));
+        hlCurtain.setMatrixAt(g, m4.compose(p.set(x, yOf(r, c), z), new THREE.Quaternion(), s.set(1, 1, 1)));
+        hlGlow.setColorAt(g, base.clone().multiplyScalar(1.6));
+        hlCurtain.setColorAt(g, base.clone().multiplyScalar(1.2));
+        g++;
+      }
       void path;
       k++;
     }
     hl.count = hlBase.count = k;
+    hlGlow.count = hlCurtain.count = g;
+    hlGlow.instanceMatrix.needsUpdate = hlCurtain.instanceMatrix.needsUpdate = true;
+    if (hlGlow.instanceColor) hlGlow.instanceColor.needsUpdate = hlCurtain.instanceColor.needsUpdate = true;
     hl.instanceMatrix.needsUpdate = hlBase.instanceMatrix.needsUpdate = true;
     if (hl.instanceColor) hl.instanceColor.needsUpdate = true;
     showPath(null);
@@ -528,6 +558,8 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     stepAnims(dtA); stepFlips(dtA); stepFly(dtA); stepZoom(dtA);
     stepGoal(elapsed);
     hl.material.opacity = 0.78 + Math.sin(elapsed * 4) * 0.22; // el marco late suavemente
+    hlGlow.material.opacity = 0.75 + Math.sin(elapsed * 4) * 0.25;
+    hlCurtain.material.opacity = 0.55 + Math.sin(elapsed * 4) * 0.2;
     tokens.forEach((t) => { if (t.ring.material.opacity > 0) t.ring.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.06); });
     if (intro) {
       introT += reduce ? 0 : dt * 0.05;
