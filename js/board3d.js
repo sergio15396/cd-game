@@ -10,6 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MAP, ROOMS, CONNECTIONS, GOAL } from '../shared/board.js';
 import { MONSTERS, cardBack } from '../shared/data.js';
+import { nodeAt, roomAt, canStep } from '../shared/rules.js';
 import { WALL_RES, WALL_RECTS } from './walls.js';
 import { wallSide, wallGlow, wallTop, floorTile, skyTexture } from './textures.js';
 import { buildOperative } from './operatives3d.js';
@@ -115,7 +116,8 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   );
 
   // ---------- Suelos ----------
-  const floorList = MAP.flatMap((row, r) => [...row].map((ch, c) => [r, c, ch])).filter(([, , ch]) => ch !== '#');
+  // Pasillos y Main Hall casilla a casilla; cada sala, una única losa (en el juego es una sola casilla)
+  const floorList = MAP.flatMap((row, r) => [...row].map((ch, c) => [r, c, ch])).filter(([r, c, ch]) => ch !== '#' && !roomAt(r, c));
   const floors = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ map: floorTile(), roughness: 0.55, metalness: 0.25 }), floorList.length);
   floorList.forEach(([r, c, ch], k) => {
     const [x, z] = cellToXZ(r, c), h = floorH(ch);
@@ -123,6 +125,42 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     floors.setColorAt(k, ch === '.' ? C.corridor : ch === 'H' ? C.hall.clone().multiplyScalar(0.7) : ch === 'g' ? C.grey : C[ch].clone().multiplyScalar(0.5));
   });
   complex.add(floors);
+  const ROOM_RECT = new Map(); // id -> { x, z, w, d, y }: centro, tamaño y altura del suelo de cada sala
+  ROOMS.forEach((room) => {
+    const rs = room.cells.map(([r]) => r), cs = room.cells.map(([, c]) => c);
+    const r0 = Math.min(...rs), r1 = Math.max(...rs), c0 = Math.min(...cs), c1 = Math.max(...cs);
+    const [x, z] = cellToXZ((r0 + r1) / 2, (c0 + c1) / 2);
+    ROOM_RECT.set(room.id, { x, z, w: c1 - c0 + 1, d: r1 - r0 + 1, y: floorH(MAP[r0][c0]) });
+  });
+  const slabs = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.3 }), ROOMS.length);
+  ROOMS.forEach((room, k) => {
+    const { x, z, w, d, y } = ROOM_RECT.get(room.id), ch = MAP[room.cells[0][0]][room.cells[0][1]];
+    slabs.setMatrixAt(k, m4.compose(p.set(x, y / 2, z), q.identity(), s.set(w - 0.015, y, d - 0.015)));
+    slabs.setColorAt(k, ch === 'g' ? C.grey : C[ch].clone().multiplyScalar(0.22)); // sin la trama de las baldosas, más oscura para no deslumbrar al quedar vacía
+  });
+  complex.add(slabs);
+  // Punto donde se dibuja algo en una casilla: el centro de su sala si está en una, o la propia casilla
+  const spot = (r, c) => {
+    const id = roomAt(r, c);
+    if (id) { const R = ROOM_RECT.get(id); return [R.x, R.y + 0.02, R.z]; }
+    const [x, z] = cellToXZ(r, c);
+    return [x, floorH(MAP[r][c]) + 0.02, z];
+  };
+  const nodeKey = (r, c) => { const [a, b] = nodeAt(r, c); return a * 100 + b; };
+  // Recorrido visible de un paso entre nodos, en puntos [x, y, z]: al entrar o salir de una sala se pasa
+  // por su puerta y se acaba en su centro
+  const doorPt = ([r, c]) => { const [x, z] = cellToXZ(r, c); return [x, floorH(MAP[r][c]) + 0.02, z]; };
+  function waypoints(from, to) {
+    const A = roomAt(...from), B = roomAt(...to);
+    if (!A && !B) return [spot(...to)];
+    const cellsA = A ? ROOMS.find((r) => r.id === A).cells : [from];
+    for (const a of cellsA) for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const b = [a[0] + dr, a[1] + dc];
+      if ((A && roomAt(...b) === A) || !canStep(a, b) || nodeKey(...b) !== to[0] * 100 + to[1]) continue;
+      return [...(A ? [doorPt(a)] : []), B ? doorPt(b) : spot(...b), ...(B ? [spot(...to)] : [])];
+    }
+    return [spot(...to)];
+  }
 
   // Umbrales luminosos en las entradas de cada sala (las conexiones pasillo-sala del juego original)
   const isCorr = (r, c) => MAP[r][c] === '.' || MAP[r][c] === 'H';
@@ -272,6 +310,14 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   const curtainGeo = new THREE.CylinderGeometry(0.49 * Math.SQRT2, 0.49 * Math.SQRT2, CURTAIN_H, 4, 1, true);
   curtainGeo.rotateY(Math.PI / 4); curtainGeo.translate(0, CURTAIN_H / 2, 0);
   const hlCurtain = new THREE.InstancedMesh(curtainGeo, glowMat(curtainTex), 64);
+  // Salas: una base del tamaño de la sala, un marco por su contorno y, si hay combate, halo y cortina de luz
+  const MAXR = 40;
+  const roomBase = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: C.paper, transparent: true, opacity: 0.18, depthWrite: false }), MAXR); // la carta debe seguir leyéndose
+  const roomBars = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), hl.material, MAXR * 4);
+  const roomGlow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), glowMat(glowTex), MAXR);
+  const curtainSide = new THREE.PlaneGeometry(1, CURTAIN_H); curtainSide.translate(0, CURTAIN_H / 2, 0);
+  const roomCurtain = new THREE.InstancedMesh(curtainSide, hlCurtain.material, MAXR * 4);
+  [roomBase, roomBars, roomGlow, roomCurtain].forEach((m, i) => { m.count = 0; m.frustumCulled = false; m.renderOrder = 2 + i; complex.add(m); });
   [hlBase, hl, hlGlow, hlCurtain].forEach((m, i) => { m.count = 0; m.frustumCulled = false; m.renderOrder = 2 + i; complex.add(m); }); // su número cambia: sin esto desaparecen según el encuadre
   const pathMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }), 16);
   pathMesh.count = 0;
@@ -283,41 +329,55 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   let reach = new Map();
   function setReachable(map, color) {
     reach = map;
-    let k = 0, g = 0;
+    let k = 0, g = 0, rk = 0, bk = 0, ck = 0;
     const base = (color ? C[color] : C.accent).clone();
-    for (const [cellKey, path] of map) {
-      if (k >= MAXH) break;
+    const side = new THREE.Quaternion();
+    for (const [cellKey] of map) {
       const r = Math.floor(cellKey / 100), c = cellKey % 100;
+      const id = roomAt(r, c);
+      if (id) {
+        if (rk >= MAXR) continue;
+        const R = ROOM_RECT.get(id), y = R.y + 0.02;
+        const fight = cards.get(id).status !== 'cleared';
+        roomBase.setMatrixAt(rk, m4.compose(p.set(R.x, y + 0.003, R.z), flat, s.set(R.w - 0.04, R.d - 0.04, 1)));
+        const t = 0.1, hw = R.w / 2 - 0.02 - t / 2, hd = R.d / 2 - 0.02 - t / 2;
+        const bars = [[R.x, R.z - hd, R.w - 0.04, t, 0], [R.x, R.z + hd, R.w - 0.04, t, 0], [R.x - hw, R.z, t, R.d - 0.04, 0], [R.x + hw, R.z, t, R.d - 0.04, 0]];
+        const col = base.clone().multiplyScalar(fight ? 2.2 : 1.5);
+        bars.forEach(([bx, bz, bw, bd]) => { roomBars.setMatrixAt(bk, m4.compose(p.set(bx, y + 0.006, bz), flat, s.set(bw, bd, 1))); roomBars.setColorAt(bk, col); bk++; });
+        if (fight) {
+          roomGlow.setMatrixAt(g, m4.compose(p.set(R.x, y + 0.004, R.z), flat, s.set(R.w / 0.46, R.d / 0.46, 1))); // el aro de la textura ocupa el 46 % central
+          roomGlow.setColorAt(g, base.clone().multiplyScalar(0.9));
+          const edges = [[R.x, R.z - R.d / 2 + 0.02, R.w - 0.04, 0], [R.x, R.z + R.d / 2 - 0.02, R.w - 0.04, 0], [R.x - R.w / 2 + 0.02, R.z, R.d - 0.04, Math.PI / 2], [R.x + R.w / 2 - 0.02, R.z, R.d - 0.04, Math.PI / 2]];
+          edges.forEach(([ex, ez, len, rot]) => {
+            side.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+            roomCurtain.setMatrixAt(ck, m4.compose(p.set(ex, y - 0.02, ez), side, s.set(len, 1, 1)));
+            roomCurtain.setColorAt(ck, base.clone().multiplyScalar(1.2));
+            ck++;
+          });
+          g++;
+        }
+        rk++;
+        continue;
+      }
+      if (k >= MAXH) continue;
       const [x, z] = cellToXZ(r, c);
       hlBase.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.003, z), flat, s.set(1, 1, 1)));
       hl.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.006, z), flat, s.set(1, 1, 1)));
-      const room = roomOf.get(cellKey);
-      const fight = room && cards.get(room.id).status !== 'cleared';
-      hl.setColorAt(k, base.clone().multiplyScalar(fight ? 2.2 : 1.5));
-      if (fight && g < 64) {
-        hlGlow.setMatrixAt(g, m4.compose(p.set(x, yOf(r, c) + 0.004, z), flat, s.set(1, 1, 1)));
-        hlCurtain.setMatrixAt(g, m4.compose(p.set(x, yOf(r, c), z), new THREE.Quaternion(), s.set(1, 1, 1)));
-        hlGlow.setColorAt(g, base.clone().multiplyScalar(1.6));
-        hlCurtain.setColorAt(g, base.clone().multiplyScalar(1.2));
-        g++;
-      }
-      void path;
+      hl.setColorAt(k, base.clone().multiplyScalar(1.5));
       k++;
     }
     hl.count = hlBase.count = k;
-    hlGlow.count = hlCurtain.count = g;
-    hlGlow.instanceMatrix.needsUpdate = hlCurtain.instanceMatrix.needsUpdate = true;
-    if (hlGlow.instanceColor) hlGlow.instanceColor.needsUpdate = hlCurtain.instanceColor.needsUpdate = true;
-    hl.instanceMatrix.needsUpdate = hlBase.instanceMatrix.needsUpdate = true;
-    if (hl.instanceColor) hl.instanceColor.needsUpdate = true;
+    hlGlow.count = hlCurtain.count = 0;
+    roomBase.count = rk; roomBars.count = bk; roomGlow.count = g; roomCurtain.count = ck;
+    [hl, hlBase, roomBase, roomBars, roomGlow, roomCurtain].forEach((m) => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
     showPath(null);
   }
   function showPath(path, color) {
     if (!path) { pathMesh.count = 0; return; }
     const col = (color ? C[color] : C.accent).clone().multiplyScalar(1.8);
     path.slice(0, 16).forEach(([r, c], k) => {
-      const [x, z] = cellToXZ(r, c);
-      pathMesh.setMatrixAt(k, m4.compose(p.set(x, yOf(r, c) + 0.01, z), flat, s.setScalar(k === path.length - 1 ? 1.5 : 0.55)));
+      const [x, y, z] = spot(r, c);
+      pathMesh.setMatrixAt(k, m4.compose(p.set(x, y + 0.01, z), flat, s.setScalar(k === path.length - 1 ? 1.5 : 0.55)));
       pathMesh.setColorAt(k, col);
     });
     pathMesh.count = Math.min(16, path.length);
@@ -345,13 +405,13 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   // Varias fichas en la misma casilla se reparten un poco
   function placeAll(players, skip) {
     const groups = new Map();
-    players.forEach((pl) => { const k = pl.pos[0] * 100 + pl.pos[1]; (groups.get(k) || groups.set(k, []).get(k)).push(pl); });
+    players.forEach((pl) => { const k = nodeKey(...pl.pos); (groups.get(k) || groups.set(k, []).get(k)).push(pl); });
     groups.forEach((list) => list.forEach((pl, i) => {
       const t = tokens.get(pl.id);
       if (!t || t.anim || pl.id === skip) return;
-      const [x, z] = cellToXZ(...pl.pos);
-      const off = list.length > 1 ? (i - (list.length - 1) / 2) * 0.3 : 0;
-      t.holder.position.set(x + off, yOf(...pl.pos) - 0.02, z + off * 0.4);
+      const [x, y, z] = spot(...pl.pos);
+      const off = list.length > 1 ? (i - (list.length - 1) / 2) * (roomAt(...pl.pos) ? 0.6 : 0.3) : 0;
+      t.holder.position.set(x + off, y - 0.02, z + off * 0.4);
       t.holder.scale.setScalar(list.length > 1 ? 0.72 : 1);
       t.pos = pl.pos;
     }));
@@ -363,9 +423,14 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   function animateMove(playerId, path) {
     const t = tokens.get(playerId);
     if (!t || !path.length) return Promise.resolve();
-    if (reduce) { const last = path.at(-1); const [x, z] = cellToXZ(...last); t.holder.position.set(x, yOf(...last) - 0.02, z); return Promise.resolve(); }
+    if (reduce) { const [x, y, z] = spot(...path.at(-1)); t.holder.position.set(x, y - 0.02, z); t.pos = path.at(-1); return Promise.resolve(); }
+    // Pasos lógicos -> puntos visibles: las salas se cruzan por su puerta hasta el centro
+    let at = t.pos ? nodeAt(...t.pos) : path[0];
+    const pts3 = [];
+    path.forEach((n) => { pts3.push(...waypoints(at, n)); at = n; });
+    t.pos = path.at(-1);
     return new Promise((resolve) => {
-      const pts = [[t.holder.position.x, t.holder.position.z, t.holder.position.y], ...path.map(([r, c]) => { const [x, z] = cellToXZ(r, c); return [x, z, yOf(r, c) - 0.02]; })];
+      const pts = [[t.holder.position.x, t.holder.position.z, t.holder.position.y], ...pts3.map(([x, y, z]) => [x, z, y - 0.02])];
       t.holder.scale.setScalar(1);
       t.anim = { pts, k: 0, u: 0, done: resolve };
     });
@@ -526,7 +591,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || !onHover) return;
     const cell = cellAt(e);
-    onHover(cell, cell ? reach.get(cell[0] * 100 + cell[1]) : null);
+    onHover(cell, cell ? reach.get(nodeKey(...cell)) : null);
   });
 
   // ---------- Bucle ----------

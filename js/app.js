@@ -3,7 +3,7 @@
 // la acción que el jugador pide y espera la respuesta.
 import { createBoard, webglOk } from './board3d.js';
 import { LocalGame, OnlineGame, createRoom } from './transport.js';
-import { reachable, ROOM_BY_ID, fmt, ambushWait } from '../shared/rules.js';
+import { reachable, ROOM_BY_ID, fmt, ambushWait, nodeAt } from '../shared/rules.js';
 import { CHARACTERS, CHARACTER_IDS, MONSTERS, cardBack } from '../shared/data.js';
 import { initAudio, sfx, setIntense, playEnding, audioDebug } from './audio.js';
 
@@ -349,9 +349,10 @@ board?.onPick((cell) => {
   if (!view || view.phase !== 'playing' || view.pending) return;
   const cur = actor();
   if (!canAct(cur.id)) return;
-  const path = reachable(view, cur.id).get(cell[0] * 100 + cell[1]);
+  const to = nodeAt(...cell); // cualquier casilla de una sala es la sala entera
+  const path = reachable(view, cur.id).get(to[0] * 100 + to[1]);
   if (!path) return;
-  game.send({ type: 'move', player: cur.id, to: cell });
+  game.send({ type: 'move', player: cur.id, to });
 });
 board?.onHover((cell, path) => board.showPath(path || null, actor()?.char));
 $('#endTurnBtn').addEventListener('click', () => { const cur = actor(); game.send({ type: 'endTurn', player: cur.id }); });

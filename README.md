@@ -8,10 +8,10 @@ Es la versión rehecha de [dungeon-test](https://github.com/sergio15396/dungeon-
 
 - **Partida local:** de 1 a 3 jugadores por turnos en el mismo dispositivo.
 - **Partida en línea:** el anfitrión crea una sala y comparte el código de 6 caracteres. Cada jugador elige un operativo distinto y la partida empieza cuando hay al menos dos.
-- **Movimiento:** en tu turno se iluminan las casillas a las que puedes llegar. Las de color de nivel son entradas de sala, y al pisarlas empieza el combate. Puedes terminar el turno sin gastar todo el movimiento.
+- **Movimiento:** en tu turno se iluminan las casillas a las que puedes llegar. Pasillos y Main Hall van casilla a casilla; cada sala (de nivel o común) cuenta como una única casilla grande: entrar cuesta un paso y se sale por cualquiera de sus entradas. Una sala sin limpiar se puede pisar (empieza el combate) pero no atravesar. Puedes terminar el turno sin gastar todo el movimiento.
 - **Combate:** tiras dos dados y les sumas tus bonificadores. Si igualas o superas la cifra que la carta pide a tu operativo, te llevas el tesoro de la sala y los créditos que otros perdieron en ella.
   - Si pierdes, tiras el dado de penalización: con 1–3 es herida grave y pierdes el 10 % de tus créditos; con 4–5 es herida leve y pierdes el 5 %; con 6 no pierdes nada.
-  - Los créditos perdidos se quedan en la sala y tú retrocedes una casilla.
+  - Los créditos perdidos se quedan en la sala y tú vuelves a la casilla desde la que entraste.
 - **Emboscadas:** si terminas en la misma casilla de pasillo o del Main Hall que otro jugador, puedes atacarle. Cada uno tira dos dados: quien gana se lleva el 25 % de los créditos del otro, y el que pierde se queda un turno sin jugar. A la misma víctima no se la puede volver a emboscar hasta pasados tres turnos propios; el panel de jugadores muestra cuánto falta.
 - **Botín:** cuando alguien junta los créditos de su objetivo, se avisa a todos, la música pasa a un tema de tensión y aparece la salida dorada en el Main Hall.
 - **Victoria:** gana quien vuelve a esa casilla del Main Hall con los créditos de su objetivo: Runner 20.000, Hacker 30.000 y Ex-Op 10.000. El Runner gana +1 permanente al combate al llegar a 10.000.

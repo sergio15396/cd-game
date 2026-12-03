@@ -1,6 +1,6 @@
 // Pruebas de las reglas: node test/rules.test.mjs
 import assert from 'node:assert/strict';
-import { createGame, applyAction, reachable, viewFor, roomAt, canStep, MAP, ROOMS, START, GOAL } from '../shared/rules.js';
+import { createGame, applyAction, reachable, viewFor, roomAt, canStep, nodeAt, neighborsOf, ROOM_ANCHOR, MAP, ROOMS, START, GOAL } from '../shared/rules.js';
 import { CHARACTERS } from '../shared/data.js';
 
 let ok = 0;
@@ -65,6 +65,23 @@ t('Main Hall: sin emboscadas hasta que todos han salido; luego sí. Misma vícti
   const attackTurn = s.players[0].cool.b - 3, blocked = [];
   for (let k = 1; k <= 3; k++) { s.players[0].turns = attackTurn + k; r = meet(); blocked.push(r.events.some((e) => e.type === 'ambushBlocked')); s = r.state; s.pending = null; }
   assert.deepEqual(blocked, [true, true, false]); // los dos turnos siguientes protegido; al tercero, ya se puede
+});
+
+t('cada sala cuenta como una sola casilla: se entra en un paso y se sale por cualquier entrada', () => {
+  const room = ROOMS.find((r) => neighborsOf(...ROOM_ANCHOR[r.id]).length >= 2 && neighborsOf(...ROOM_ANCHOR[r.id]).every(([a, b]) => !roomAt(a, b)));
+  const [n1, n2] = neighborsOf(...ROOM_ANCHOR[room.id]);
+  const s = createGame({ seed: 'sala', players: [{ id: 'a', name: 'A', char: 'runner' }] });
+  s.players[0].pos = n1; s.turn = 0; s.moves = 5; s.pending = null;
+  // sin limpiar: se puede entrar (1 paso) pero no atravesar
+  assert.equal(reachable(s, 'a').get(ROOM_ANCHOR[room.id][0] * 100 + ROOM_ANCHOR[room.id][1]).length, 1);
+  s.rooms[room.id].status = 'cleared';
+  const path = reachable(s, 'a').get(n2[0] * 100 + n2[1]);
+  assert.deepEqual(path, [ROOM_ANCHOR[room.id], n2]);
+  // pulsar cualquier casilla de la sala lleva a la sala
+  const corner = room.cells.at(-1);
+  assert.deepEqual(nodeAt(...corner), ROOM_ANCHOR[room.id]);
+  const r = applyAction(s, { type: 'move', player: 'a', to: corner });
+  assert.ok(!r.error); assert.deepEqual(r.state.players[0].pos, ROOM_ANCHOR[room.id]); assert.equal(r.state.moves, 4);
 });
 
 // Partidas completas con decisiones al azar: ningún error inesperado, invariantes siempre ciertas

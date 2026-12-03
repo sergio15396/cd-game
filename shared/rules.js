@@ -32,6 +32,31 @@ export function canStep([r, c], [r2, c2]) {
   return EDGES.has(`${key(r, c)}>${key(r2, c2)}`);
 }
 
+// Cada sala (de nivel o común) es una única casilla grande: entrar cuesta un paso, se sale por cualquiera
+// de sus entradas y dentro no se camina. Su posición lógica es su «ancla», la casilla más cercana al centro;
+// pasillos y Main Hall siguen yendo casilla a casilla.
+export const ROOM_ANCHOR = {};
+ROOMS.forEach((room) => {
+  const cr = room.cells.reduce((a, [r]) => a + r, 0) / room.cells.length, cc = room.cells.reduce((a, [, c]) => a + c, 0) / room.cells.length;
+  ROOM_ANCHOR[room.id] = room.cells.reduce((best, cell) => (Math.hypot(cell[0] - cr, cell[1] - cc) < Math.hypot(best[0] - cr, best[1] - cc) ? cell : best));
+});
+// Nodo del movimiento al que pertenece una casilla: el ancla de su sala o la propia casilla
+export const nodeAt = (r, c) => { const id = roomAt(r, c); return id ? [...ROOM_ANCHOR[id]] : [r, c]; };
+const NEIGHBORS = new Map(); // clave de nodo -> claves de nodos vecinos
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  if (MAP[r][c] === '#') continue;
+  const from = key(...nodeAt(r, c));
+  for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const n = [r + dr, c + dc];
+    if (!canStep([r, c], n)) continue;
+    const to = key(...nodeAt(...n));
+    if (to === from) continue;
+    if (!NEIGHBORS.has(from)) NEIGHBORS.set(from, new Set());
+    NEIGHBORS.get(from).add(to);
+  }
+}
+export const neighborsOf = (r, c) => [...(NEIGHBORS.get(key(...nodeAt(r, c))) || [])].map((k) => [Math.floor(k / 100), k % 100]);
+
 // ---------- Azar con semilla (mulberry32) ----------
 function hash(str) {
   let h = 2166136261;
@@ -119,19 +144,18 @@ export function reachable(state, playerId) {
 }
 function paths(state, from, budget) {
   const out = new Map();
-  const start = key(...from);
+  const start = key(...nodeAt(...from));
   const prev = new Map([[start, null]]);
-  let frontier = [from];
+  let frontier = [start];
   for (let step = 1; step <= budget && frontier.length; step++) {
     const nextFrontier = [];
-    for (const cell of frontier) {
-      const id = roomAt(...cell);
-      if (id && state.rooms[id].status !== 'cleared' && key(...cell) !== start) continue; // parada obligatoria
-      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const n = [cell[0] + dr, cell[1] + dc], k = key(...n);
-        if (prev.has(k) || !canStep(cell, n)) continue;
-        prev.set(k, key(...cell));
-        nextFrontier.push(n);
+    for (const node of frontier) {
+      const id = roomAt(Math.floor(node / 100), node % 100);
+      if (id && state.rooms[id].status !== 'cleared' && node !== start) continue; // parada obligatoria
+      for (const k of NEIGHBORS.get(node) || []) {
+        if (prev.has(k)) continue;
+        prev.set(k, node);
+        nextFrontier.push(k);
         const path = [];
         for (let x = k; x !== start; x = prev.get(x)) path.unshift([Math.floor(x / 100), x % 100]);
         out.set(k, path);
@@ -193,11 +217,11 @@ export function applyAction(input, action) {
     case 'move': {
       if (!mine) return fail('No es tu turno');
       if (pend) return fail('Termina primero lo que tienes pendiente');
-      const to = action.to;
-      if (!Array.isArray(to)) return fail('Destino no válido');
+      if (!Array.isArray(action.to) || MAP[action.to[0]]?.[action.to[1]] === undefined) return fail('Destino no válido');
+      const to = nodeAt(action.to[0], action.to[1]); // pulsar cualquier casilla de una sala es ir a la sala
       const path = paths(state, p.pos, state.moves).get(key(to[0], to[1]));
       if (!path) return fail('No puedes llegar ahí este turno');
-      const from = path.length > 1 ? path[path.length - 2] : [...p.pos];
+      const from = path.length > 1 ? path[path.length - 2] : nodeAt(...p.pos);
       p.pos = [...to];
       if (path.some(([r, c]) => !isHall(r, c))) p.leftHall = true; // ya ha salido alguna vez del Main Hall
       state.moves -= path.length;
