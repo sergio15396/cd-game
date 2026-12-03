@@ -83,25 +83,27 @@ export function createGame({ seed = String(Date.now()), players }) {
 
 const current = (state) => state.players[state.turn];
 const byId = (state, id) => state.players.find((p) => p.id === String(id));
-function log(state, events, text) {
+// Cada línea del registro lleva quién la protagoniza (p) y de qué tipo es (k), para darle color y peso:
+// turn, move, enter, win, lose, loot, pvp, info, end
+function log(state, events, text, p = null, k = 'info') {
   state.seq += 1;
-  state.log.push({ n: state.seq, text });
+  state.log.push({ n: state.seq, text, p, k });
   if (state.log.length > 80) state.log.shift();
-  events.push({ type: 'log', text });
+  events.push({ type: 'log', text, p, k });
 }
 
 function startTurn(state, events) {
   const p = current(state);
   state.moves = CHARACTERS[p.char].movement;
   events.push({ type: 'turn', player: p.id });
-  log(state, events, `Turno de ${p.name}.`);
+  log(state, events, `Turno de ${p.name}.`, p.id, 'turn');
 }
 function endTurn(state, events) {
   state.pending = null;
   for (let hop = 0; hop < state.players.length; hop++) {
     state.turn = (state.turn + 1) % state.players.length;
     const p = current(state);
-    if (p.skip) { p.skip = false; log(state, events, `${p.name} pierde este turno.`); continue; }
+    if (p.skip) { p.skip = false; log(state, events, `${p.name} pierde este turno.`, p.id, 'lose'); continue; }
     break;
   }
   startTurn(state, events);
@@ -146,14 +148,14 @@ function addCredits(state, events, p, amount, why) {
   events.push({ type: 'credits', player: p.id, amount, why });
   if (p.char === 'runner' && !p.runnerBonus && p.credits >= RUNNER_THRESHOLD) {
     p.runnerBonus = true; p.bonus += 1;
-    log(state, events, `${p.name} desbloquea su habilidad: +1 permanente al combate.`);
+    log(state, events, `${p.name} desbloquea su habilidad: +1 permanente al combate.`, p.id, 'loot');
   }
 }
 function checkWin(state, events, p) {
   if (p.pos[0] === GOAL[0] && p.pos[1] === GOAL[1] && p.credits >= goalOf(p)) {
     state.phase = 'finished'; state.winner = p.id; state.pending = null;
     events.push({ type: 'win', player: p.id });
-    log(state, events, `${p.name} sale del complejo con ${p.credits.toLocaleString('es-ES')} créditos y gana la partida.`);
+    log(state, events, `${p.name} sale del complejo con ${p.credits.toLocaleString('es-ES')} créditos y gana la partida.`, p.id, 'end');
     return true;
   }
   return false;
@@ -185,11 +187,13 @@ export function applyAction(input, action) {
       const id = roomAt(...to);
       if (id && state.rooms[id].status !== 'cleared') {
         // Combate contra la sala: se tira cuando el jugador lo pida
+        // La carta se revela al entrar: se lucha sabiendo contra qué
         state.pending = { kind: 'pve', player: p.id, room: id, from, stage: 'attack' };
         const room = state.rooms[id];
-        if (room.status === 'revealed') events.push({ type: 'reveal', room: id, monster: room.monster });
+        room.status = 'revealed';
+        events.push({ type: 'reveal', room: id, monster: room.monster });
         events.push({ type: 'combat', player: p.id, room: id });
-        log(state, events, `${p.name} entra en una sala de nivel ${ROOM_BY_ID[id].level}.`);
+        log(state, events, `${p.name} entra en una sala de nivel ${ROOM_BY_ID[id].level} y se enfrenta a ${MONSTERS[room.monster].name}.`, p.id, 'enter');
         return { state, events };
       }
       if (checkWin(state, events, p)) return { state, events };
@@ -200,7 +204,7 @@ export function applyAction(input, action) {
         events.push({ type: 'ambush', player: p.id, target: others[0].id });
         return { state, events };
       }
-      if (state.moves <= 0) { log(state, events, `${p.name} agota su movimiento.`); endTurn(state, events); }
+      if (state.moves <= 0) { log(state, events, `${p.name} agota su movimiento.`, p.id, 'move'); endTurn(state, events); }
       return { state, events };
     }
 
@@ -208,14 +212,14 @@ export function applyAction(input, action) {
       if (!mine || pend?.kind !== 'ambush') return fail('No hay emboscada pendiente');
       const target = byId(state, pend.target);
       if (!action.accept) {
-        log(state, events, `${p.name} deja pasar a ${target.name}.`);
+        log(state, events, `${p.name} deja pasar a ${target.name}.`, p.id, 'move');
         state.pending = null;
         if (state.moves <= 0) endTurn(state, events);
         return { state, events };
       }
       state.pending = { kind: 'pvp', player: p.id, target: target.id, stage: 'attacker', rolls: {} };
       events.push({ type: 'pvp', player: p.id, target: target.id });
-      log(state, events, `${p.name} embosca a ${target.name}.`);
+      log(state, events, `${p.name} embosca a ${target.name}.`, p.id, 'pvp');
       return { state, events };
     }
 
@@ -227,25 +231,24 @@ export function applyAction(input, action) {
           const total = dice[0] + dice[1] + p.bonus, need = monster.need[p.char];
           const win = total >= need;
           room.status = win ? 'cleared' : 'revealed';
-          events.push({ type: 'reveal', room: pend.room, monster: room.monster });
           events.push({ type: 'roll', player: p.id, dice, bonus: p.bonus, total, need, win, stage: 'attack', monster: room.monster });
           pend.result = { dice, total, need, win, monster: room.monster };
           if (win) {
-            log(state, events, `${p.name} derrota a ${monster.name} (${total} contra ${need}).`);
+            log(state, events, `${p.name} derrota a ${monster.name} (${total} contra ${need}).`, p.id, 'win');
             const t = room.treasure;
             if (t) {
               p.treasures.push(t);
               if (t.type === 'credits') addCredits(state, events, p, t.amount, 'tesoro');
-              else { p.bonus += t.modifier; log(state, events, `${p.name} consigue un bonificador +${t.modifier}.`); }
+              else { p.bonus += t.modifier; log(state, events, `${p.name} consigue un bonificador +${t.modifier}.`, p.id, 'loot'); }
               pend.result.treasure = t;
               room.treasure = null;
             }
-            if (room.dropped) { pend.result.recovered = room.dropped; addCredits(state, events, p, room.dropped, 'recuperado'); log(state, events, `${p.name} recupera ${room.dropped.toLocaleString('es-ES')} créditos perdidos en la sala.`); room.dropped = 0; }
-            if (t?.type === 'credits') log(state, events, `${p.name} se lleva ${t.amount.toLocaleString('es-ES')} créditos.`);
+            if (room.dropped) { pend.result.recovered = room.dropped; addCredits(state, events, p, room.dropped, 'recuperado'); log(state, events, `${p.name} recupera ${room.dropped.toLocaleString('es-ES')} créditos perdidos en la sala.`, p.id, 'loot'); room.dropped = 0; }
+            if (t?.type === 'credits') log(state, events, `${p.name} se lleva ${t.amount.toLocaleString('es-ES')} créditos.`, p.id, 'loot');
             pend.stage = 'done';
             if (checkWin(state, events, p)) return { state, events };
           } else {
-            log(state, events, `${p.name} cae ante ${monster.name} (${total} contra ${need}).`);
+            log(state, events, `${p.name} cae ante ${monster.name} (${total} contra ${need}).`, p.id, 'lose');
             pend.stage = 'penalty';
           }
           void roomDef;
@@ -261,7 +264,7 @@ export function applyAction(input, action) {
           events.push({ type: 'retreat', player: p.id, to: p.pos });
           pend.result.penalty = { die: d, kind: pen.kind, lost };
           pend.stage = 'done';
-          log(state, events, pen.kind === 'ninguna' ? `${p.name} escapa sin perder nada.` : `${p.name} sufre una herida ${pen.kind} y deja ${lost.toLocaleString('es-ES')} créditos en la sala.`);
+          log(state, events, pen.kind === 'ninguna' ? `${p.name} escapa sin perder nada.` : `${p.name} sufre una herida ${pen.kind} y deja ${lost.toLocaleString('es-ES')} créditos en la sala.`, p.id, 'lose');
           return { state, events };
         }
         return fail('El combate ya está resuelto');
@@ -276,7 +279,7 @@ export function applyAction(input, action) {
         const a = byId(state, pend.player), b = byId(state, pend.target);
         const ra = pend.rolls[a.id].total, rb = pend.rolls[b.id].total;
         if (ra === rb) {
-          log(state, events, `Empate a ${ra}: se vuelve a tirar.`);
+          log(state, events, `Empate a ${ra}: se vuelve a tirar.`, null, 'pvp');
           events.push({ type: 'tie', value: ra });
           pend.rolls = {}; pend.stage = 'attacker';
           return { state, events };
@@ -289,7 +292,7 @@ export function applyAction(input, action) {
         pend.stage = 'done';
         pend.result = { winner: winner.id, loser: loser.id, stolen, rolls: { [a.id]: ra, [b.id]: rb } };
         events.push({ type: 'pvpResult', ...pend.result });
-        log(state, events, `${winner.name} gana la emboscada (${Math.max(ra, rb)} contra ${Math.min(ra, rb)}) y se lleva ${stolen.toLocaleString('es-ES')} créditos. ${loser.name} pierde su próximo turno.`);
+        log(state, events, `${winner.name} gana la emboscada (${Math.max(ra, rb)} contra ${Math.min(ra, rb)}) y se lleva ${stolen.toLocaleString('es-ES')} créditos. ${loser.name} pierde su próximo turno.`, winner.id, 'pvp');
         return { state, events };
       }
       return fail('No hay nada que tirar');
@@ -305,7 +308,7 @@ export function applyAction(input, action) {
     case 'endTurn': {
       if (!mine) return fail('No es tu turno');
       if (pend) return fail('Termina primero lo que tienes pendiente');
-      log(state, events, `${p.name} termina su turno.`);
+      log(state, events, `${p.name} termina su turno.`, p.id, 'move');
       endTurn(state, events);
       return { state, events };
     }
@@ -313,7 +316,7 @@ export function applyAction(input, action) {
     // Acción del servidor cuando el jugador del turno se desconecta: lo que tenga pendiente se resuelve solo
     case 'forfeitTurn': {
       if (!mine && !(pend?.kind === 'pvp' && pend.target === p.id)) return fail('No le toca');
-      log(state, events, `${p.name} no responde: su turno pasa.`);
+      log(state, events, `${p.name} no responde: su turno pasa.`, p.id, 'lose');
       if (pend?.kind === 'pvp' && pend.stage !== 'done') {
         // el que no responde pierde la emboscada sin tirar
         const other = byId(state, pend.player === p.id ? pend.target : pend.player);

@@ -106,19 +106,21 @@
   </main>
 
   <!-- Combate contra una sala -->
-  <dialog class="modal" id="combat" aria-labelledby="combat-h">
-    <div class="duel">
-      <figure class="duel__side duel__side--op"><img id="combatOp" src="img/operativos/runner.webp" alt="" width="400" height="600"></figure>
-      <div class="duel__mid">
+  <dialog class="modal modal--fight" id="combat" aria-labelledby="combat-h">
+    <div class="fight" id="combatFight">
+      <figure class="portrait" id="combatOpBox"><img id="combatOp" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
+      <div class="fight__mid">
         <h2 id="combat-h">Combate</h2>
-        <p class="duel__need" id="combatNeed"></p>
+        <p class="fight__need" id="combatNeed"></p>
+        <p class="score" id="combatScore"><span class="score__val" id="scoreVal">?</span><span class="score__vs">contra</span><span class="score__need" id="scoreNeed">?</span></p>
         <div class="dice" id="combatDice"></div>
-        <p class="duel__result" id="combatResult" aria-live="polite"></p>
-        <div class="duel__btns"><button type="button" class="btn btn--big" id="combatBtn">Tirar dados</button></div>
+        <p class="fight__result" id="combatResult" aria-live="polite"></p>
+        <div class="fight__btns"><button type="button" class="btn btn--big" id="combatBtn">Tirar dados</button></div>
       </div>
-      <figure class="duel__side duel__side--card">
+      <figure class="fight__card">
         <div class="flipcard" id="combatCard"><img class="flipcard__back" id="combatBack" src="img/cartas/n1-back.webp" alt="" width="560" height="840"><img class="flipcard__front" id="combatFront" src="img/cartas/n1-back.webp" alt="" width="560" height="840"></div>
       </figure>
+      <span class="fight__flash" id="combatFlash" aria-hidden="true"></span>
     </div>
   </dialog>
 
@@ -126,28 +128,39 @@
   <dialog class="modal modal--small" id="ambush" aria-labelledby="ambush-h">
     <h2 id="ambush-h">Emboscada</h2>
     <p id="ambushText"></p>
-    <div class="duel__btns"><button type="button" class="btn" id="ambushYes">Atacar</button><button type="button" class="btn btn--quiet" id="ambushNo">Dejarle pasar</button></div>
+    <div class="fight__btns"><button type="button" class="btn" id="ambushYes">Atacar</button><button type="button" class="btn btn--quiet" id="ambushNo">Dejarle pasar</button></div>
   </dialog>
 
   <!-- Combate entre operativos -->
-  <dialog class="modal" id="pvp" aria-labelledby="pvp-h">
-    <div class="duel duel--pvp">
-      <figure class="duel__side"><img id="pvpA" src="img/operativos/runner.webp" alt="" width="400" height="600"><figcaption id="pvpAName"></figcaption><div class="dice dice--small" id="pvpADice"></div></figure>
-      <div class="duel__mid">
-        <h2 id="pvp-h">Emboscada</h2>
-        <p class="duel__result" id="pvpResult" aria-live="polite"></p>
-        <div class="duel__btns"><button type="button" class="btn btn--big" id="pvpBtn">Tirar dados</button></div>
+  <dialog class="modal modal--fight" id="pvp" aria-labelledby="pvp-h">
+    <div class="fight fight--pvp" id="pvpFight">
+      <div class="fight__side">
+        <figure class="portrait" id="pvpABox"><img id="pvpA" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
+        <p class="fight__name" id="pvpAName"></p>
+        <p class="score score--small"><span class="score__val" id="pvpAVal">?</span></p>
+        <div class="dice dice--small" id="pvpADice"></div>
       </div>
-      <figure class="duel__side"><img id="pvpB" src="img/operativos/hacker.webp" alt="" width="400" height="600"><figcaption id="pvpBName"></figcaption><div class="dice dice--small" id="pvpBDice"></div></figure>
+      <div class="fight__mid">
+        <h2 id="pvp-h">Emboscada</h2>
+        <p class="fight__result" id="pvpResult" aria-live="polite"></p>
+        <div class="fight__btns"><button type="button" class="btn btn--big" id="pvpBtn">Tirar dados</button></div>
+      </div>
+      <div class="fight__side">
+        <figure class="portrait" id="pvpBBox"><img id="pvpB" src="img/operativos/hacker.webp" alt="" width="666" height="1000"></figure>
+        <p class="fight__name" id="pvpBName"></p>
+        <p class="score score--small"><span class="score__val" id="pvpBVal">?</span></p>
+        <div class="dice dice--small" id="pvpBDice"></div>
+      </div>
+      <span class="fight__flash" id="pvpFlash" aria-hidden="true"></span>
     </div>
   </dialog>
 
   <!-- Fin de partida -->
   <dialog class="modal modal--small" id="victory" aria-labelledby="victory-h">
-    <img class="victory__art" id="victoryArt" src="img/operativos/runner.webp" alt="" width="400" height="600">
+    <figure class="portrait portrait--victory" id="victoryBox"><img id="victoryArt" src="img/operativos/runner.webp" alt="" width="666" height="1000"></figure>
     <h2 id="victory-h"></h2>
     <p id="victoryText"></p>
-    <div class="duel__btns"><a class="btn" href="./">Volver al inicio</a></div>
+    <div class="fight__btns"><a class="btn" href="./">Volver al inicio</a></div>
   </dialog>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>

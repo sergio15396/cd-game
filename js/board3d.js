@@ -71,8 +71,11 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   // ---------- Muros ----------
   const X0 = -W / 2, Z0 = -H / 2, R = WALL_RES;
   const rects = WALL_RECTS.map(([x, y, w, h]) => [X0 + x * R, Z0 + y * R, w * R, h * R]);
-  rects.push([X0, Z0 - 1, W, 1.06], [X0 + 1, Z0 + H - 0.06, 19, 1.06], [X0 + 32, Z0 + H - 0.06, 5, 1.06]);
-  const OUTLINE = [[0, -1], [48, -1], [48, 12], [47, 12], [47, 13], [48, 13], [48, 27], [37, 27], [37, 28], [32, 28], [32, 27], [20, 27], [20, 28], [1, 28], [1, 27], [0, 27]].map(([i, j]) => [X0 + i, Z0 + j]);
+  // Contorno exacto del tablero original, en casillas: los muros de la imagen van de 0,05 a 47,95 y
+  // terminan abajo en 26,95; la franja superior, los dos salientes y la muesca derecha siguen el dibujo.
+  const L = 0.05, Rt = 47.95, B = 26.95;
+  rects.push([X0 + L, Z0 - 1, Rt - L, 1.06], [X0 + 1.05, Z0 + B - 0.01, 18.95, 28 - B + 0.01], [X0 + 32, Z0 + B - 0.01, 5, 28 - B + 0.01]);
+  const OUTLINE = [[L, -1], [Rt, -1], [Rt, 11.95], [46.95, 11.95], [46.95, 13.05], [Rt, 13.05], [Rt, B], [37, B], [37, 28], [32, 28], [32, B], [20, B], [20, 28], [1.05, 28], [1.05, 25.95], [L, 25.95]].map(([i, j]) => [X0 + i, Z0 + j]);
   const sides = { pos: [], nrm: [], uv: [], idx: [] }, tops = { pos: [], nrm: [], uv: [], idx: [] };
   const quad = (b, pts, n, uvs) => { const o = b.pos.length / 3; pts.forEach((v) => b.pos.push(...v)); for (let k = 0; k < 4; k++) b.nrm.push(...n); uvs.forEach((u) => b.uv.push(...u)); b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
   rects.forEach(([x, z, w, d]) => {
@@ -121,7 +124,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   complex.add(goal);
 
   // ---------- Ciudad ----------
-  const city = buildCity({ C, board: [W / 2 + 0.5 + 2.5, H / 2 + 0.5 + 2.5], podium: { outline: OUTLINE, height: LIFT, front: Z0 + H }, tiles: floorTile(), small });
+  const city = buildCity({ C, board: [W / 2 + 0.5 + 2.5, H / 2 + 0.5 + 2.5], podium: { outline: OUTLINE, height: LIFT, front: Z0 + B }, tiles: floorTile(), small });
   scene.add(city.group);
 
   // ---------- Cartas ----------
@@ -164,10 +167,12 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   const MAXH = 400;
   const hl = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.86, 0.86), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending }), MAXH);
   hl.count = 0;
+  hl.frustumCulled = false; // su número de casillas cambia: sin esto desaparecen según el encuadre
   hl.renderOrder = 2;
   complex.add(hl);
   const pathMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false }), 16);
   pathMesh.count = 0;
+  pathMesh.frustumCulled = false;
   pathMesh.renderOrder = 3;
   complex.add(pathMesh);
   const yOf = (r, c) => floorH(MAP[r][c]) + 0.02;
@@ -313,11 +318,13 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.screenSpacePanning = false;
-  controls.minDistance = 5;
+  controls.minDistance = 6;
   controls.maxDistance = 70;
-  controls.maxPolarAngle = 1.15;
+  // Vista casi cenital: con muros alrededor de cada casilla, solo desde arriba se ven bien puertas y pasos
+  controls.minPolarAngle = 0;
+  controls.maxPolarAngle = 0.38;
   controls.target.set(0, LIFT, 0);
-  camera.position.set(0, LIFT + 34, 26);
+  camera.position.set(0, LIFT + 42, 8);
   controls.update();
   const bounds = new THREE.Box3(new THREE.Vector3(-W / 2, LIFT, -H / 2), new THREE.Vector3(W / 2, LIFT, H / 2));
   controls.addEventListener('change', () => {
@@ -328,9 +335,9 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   function focus([r, c], dist = 16) {
     const [x, z] = cellToXZ(r, c);
     const to = new THREE.Vector3(x, LIFT, z);
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    if (dir.y < 0.5) dir.set(dir.x, 0.75, dir.z).normalize();
-    fly = { t: 0, fromT: controls.target.clone(), toT: to, fromP: camera.position.clone(), toP: to.clone().add(dir.multiplyScalar(dist)) };
+    const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    sph.radius = dist; sph.phi = Math.min(sph.phi, 0.22);
+    fly = { t: 0, fromT: controls.target.clone(), toT: to, fromP: camera.position.clone(), toP: to.clone().add(new THREE.Vector3().setFromSpherical(sph)) };
     if (reduce) { fly.t = 1; }
   }
   function stepFly(dt) {
@@ -347,7 +354,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   function setIntro(on) {
     intro = on;
     controls.enabled = !on;
-    if (!on) { camera.position.set(0, LIFT + 30, 24); controls.target.set(0, LIFT, 0); controls.update(); }
+    if (!on) { camera.position.set(0, LIFT + 42, 8); controls.target.set(0, LIFT, 0); controls.update(); }
   }
 
   // ---------- Selección de casilla ----------
@@ -416,6 +423,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
   requestAnimationFrame(frame);
 
   return {
+    debugCamera: (pos, look) => { controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI / 2; camera.position.set(...pos); controls.target.set(...look); controls.update(); },
     setPlayers, placeAll, setTurn, animateMove, setRoom, setReachable, showPath, focus, setIntro, resize,
     onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; },
     pause: () => { running = false; }, resume: () => { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } },

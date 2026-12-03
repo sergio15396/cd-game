@@ -272,8 +272,24 @@ function render() {
     return li;
   }));
   // Registro
-  $('#logList').replaceChildren(...view.log.slice(-30).map((l) => { const li = document.createElement('li'); li.textContent = l.text; return li; }));
+  $('#logList').replaceChildren(...view.log.slice(-40).map(logLine));
   $('#logList').scrollTop = 1e6;
+}
+
+// Registro con jerarquía: el color es el del operativo, los nombres en negrita, los monstruos en
+// cursiva y las cifras destacadas; los cambios de turno, más discretos
+const MONSTER_NAMES = Object.values(MONSTERS).map((m) => m.name).sort((a, b) => b.length - a.length);
+const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function logLine(l) {
+  const li = document.createElement('li');
+  const who = view.players.find((p) => p.id === l.p);
+  li.className = `log__line log__line--${l.k || 'info'}${who ? ` log__line--${who.char}` : ''}`;
+  let html = esc(l.text);
+  view.players.forEach((p) => { html = html.replace(new RegExp(reEsc(esc(p.name)), 'g'), `<b class="who who--${p.char}">${esc(p.name)}</b>`); });
+  html = html.replace(new RegExp(`(${MONSTER_NAMES.map(reEsc).join('|')})`, 'g'), '<em>$1</em>');
+  html = html.replace(/(\d{1,3}(?:\.\d{3})+|\d+)( créditos)?/g, (m0, n, c) => `<strong>${n}${c || ''}</strong>`);
+  li.innerHTML = html;
+  return li;
 }
 
 // ---------- Tablero ----------
@@ -296,6 +312,38 @@ $('#logToggle').addEventListener('click', () => {
   $('#logToggle').setAttribute('aria-expanded', String(open));
 });
 
+// ---------- Efectos ----------
+// Animaciones con la Web Animations API; con movimiento reducido no se ejecuta ninguna
+const fx = (el, frames, opts) => (reduceMotion || !el ? null : el.animate(frames, { duration: 600, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'none', ...opts }));
+function flash(el, color) {
+  el.style.setProperty('--flash', `var(--color-${color})`);
+  fx(el, [{ opacity: 0 }, { opacity: 0.55, offset: 0.15 }, { opacity: 0 }], { duration: 700 });
+}
+const shake = (el) => fx(el, [{ transform: 'none' }, { transform: 'translateX(-10px) rotate(-1deg)' }, { transform: 'translateX(9px) rotate(1deg)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 500 });
+const pulse = (el) => fx(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)', filter: 'brightness(1.35)' }, { transform: 'scale(1)' }], { duration: 650 });
+function floatText(anchor, text, kind) {
+  if (!anchor) return;
+  const el = document.createElement('span');
+  el.className = `float float--${kind}`;
+  el.textContent = text;
+  anchor.append(el);
+  const a = fx(el, [{ opacity: 0, transform: 'translate(-50%, 10px) scale(.8)' }, { opacity: 1, transform: 'translate(-50%, -14px) scale(1.1)', offset: 0.2 }, { opacity: 1, transform: 'translate(-50%, -40px)', offset: 0.75 }, { opacity: 0, transform: 'translate(-50%, -60px)' }], { duration: 1800 });
+  if (a) a.onfinish = () => el.remove(); else setTimeout(() => el.remove(), 2000);
+}
+function countUp(el, to) {
+  if (reduceMotion) { el.textContent = to; return; }
+  const t0 = performance.now(), dur = 450;
+  const step = (now) => { const k = Math.min(1, (now - t0) / dur); el.textContent = Math.round(to * k); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+// Entrada en escena: el operativo llega por la izquierda, la carta por la derecha
+function enter(fight) {
+  const [left, , right] = fight.children;
+  fx(left, [{ opacity: 0, transform: 'translateX(-60px) skewX(6deg)' }, { opacity: 1, transform: 'none' }], { duration: 650 });
+  fx(right, [{ opacity: 0, transform: 'translateX(60px) skewX(-6deg)' }, { opacity: 1, transform: 'none' }], { duration: 650, delay: 120 });
+  fx(fight.children[1], [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 200 });
+}
+
 // ---------- Dados ----------
 const FACE = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -303,13 +351,17 @@ function dieHtml(cls = '') {
   const faces = [1, 2, 3, 4, 5, 6].map((f) => `<span class="face f${f}">${Array.from({ length: 9 }, (_, i) => (PIPS[f].includes(i) ? '<b></b>' : '<i></i>')).join('')}</span>`).join('');
   return `<div class="die3d ${cls}"><div class="cube">${faces}</div></div>`;
 }
+// El dado salta, gira y al caer se enciende la cara que ha salido
 function throwDie(el, v) {
   const n = (Number(el.dataset.turns) || 0) + 2;
   el.dataset.turns = n;
   const [x, y] = FACE[v];
   const cube = el.querySelector('.cube');
+  el.classList.remove('is-landed');
   cube.style.setProperty('--rx', `${x - 16 + 360 * n}deg`);
   cube.style.setProperty('--ry', `${y + 22 + 360 * n}deg`);
+  fx(el, [{ transform: 'translateY(0)' }, { transform: 'translateY(-90px) scale(1.15)', offset: 0.35 }, { transform: 'translateY(0) scale(.95)', offset: 0.7 }, { transform: 'translateY(-16px)', offset: 0.83 }, { transform: 'translateY(0)' }], { duration: 1300, easing: 'ease-out' });
+  setTimeout(() => el.classList.add('is-landed'), reduceMotion ? 0 : 1250);
 }
 
 // ---------- Combate contra una sala ----------
@@ -318,19 +370,24 @@ function openCombat() {
   const pend = view.pending;
   const room = ROOM_BY_ID[pend.room], info = view.rooms[pend.room];
   const pl = view.players.find((p) => p.id === pend.player);
+  const m = MONSTERS[info.monster];
   $('#combatOp').src = art(pl.char);
+  $('#combatOpBox').className = `portrait portrait--${pl.char}`;
   $('#combat-h').textContent = room.common ? `Sala gris · nivel ${room.level}` : `Sala de nivel ${room.level}`;
   $('#combatBack').src = cardBack(room.level, room.common);
-  const m = info.monster && MONSTERS[info.monster];
-  $('#combatFront').src = m ? m.image : '';
-  $('#combatFront').alt = m ? `Carta de ${m.name}` : '';
-  $('#combatCard').classList.toggle('is-open', !!m);
-  $('#combatCard').classList.toggle('is-square', !!room.common && !m);
-  $('#combatNeed').textContent = m ? `${m.name} pide un ${m.need[pl.char]} a ${CHARACTERS[pl.char].name}${pl.bonus ? `; sumas +${pl.bonus}` : ''}.` : `Monstruo oculto. Tira dos dados${pl.bonus ? ` y suma +${pl.bonus}` : ''}.`;
+  $('#combatFront').src = m.image;
+  $('#combatFront').alt = `Carta de ${m.name}`;
+  $('#combatCard').getAnimations().forEach((a) => a.cancel());
+  $('#combatCard').className = `flipcard${room.common ? ' is-square' : ''}`;
+  $('#combatNeed').innerHTML = `<em>${m.name}</em> pide un <strong>${m.need[pl.char]}</strong> a ${CHARACTERS[pl.char].name}${pl.bonus ? `. Sumas <strong>+${pl.bonus}</strong>` : ''}.`;
+  $('#scoreVal').textContent = '?'; $('#scoreVal').className = 'score__val';
+  $('#scoreNeed').textContent = m.need[pl.char];
   $('#combatDice').innerHTML = dieHtml('die--a') + dieHtml('die--b');
-  $('#combatResult').textContent = canAct(pl.id) ? '' : `${pl.name} está luchando.`;
+  $('#combatResult').textContent = canAct(pl.id) ? 'Tira cuando estés listo.' : `${pl.name} está luchando.`;
   setCombatButton();
-  if (!combat.open) combat.showModal();
+  if (!combat.open) { combat.showModal(); enter($('#combatFight')); }
+  // La carta se gira nada más entrar: se lucha sabiendo contra quién
+  setTimeout(() => $('#combatCard').classList.add('is-open'), reduceMotion ? 0 : 450);
 }
 function setCombatButton() {
   const pend = view.pending, btn = $('#combatBtn');
@@ -351,29 +408,39 @@ async function showRoll(e) {
   if (e.stage === 'pvp') return showPvpRoll(e);
   if (!combat.open) openCombat();
   const pl = view.players.find((p) => p.id === e.player);
+  const score = $('#combatScore');
   if (e.stage === 'attack') {
     const m = MONSTERS[e.monster];
-    $('#combatFront').src = m.image; $('#combatFront').alt = `Carta de ${m.name}`;
-    $('#combatCard').classList.remove('is-square');
-    const dice = $('#combatDice').querySelectorAll('.die3d');
-    dice.forEach((d, i) => throwDie(d, e.dice[i]));
     $('#combatResult').textContent = '';
+    $('#combatDice').querySelectorAll('.die3d').forEach((d, i) => throwDie(d, e.dice[i]));
+    await wait(1300);
+    countUp($('#scoreVal'), e.total);
     await wait(500);
-    $('#combatCard').classList.add('is-open');
-    await wait(800);
-    const sum = `${e.dice[0]} + ${e.dice[1]}${e.bonus ? ` + ${e.bonus}` : ''} = ${e.total}`;
-    $('#combatNeed').textContent = `${m.name} pide un ${e.need} a ${CHARACTERS[pl.char].name}.`;
+    $('#scoreVal').className = `score__val ${e.win ? 'is-win' : 'is-lose'}`;
+    pulse(score);
     const res = view.pending?.result;
-    $('#combatResult').innerHTML = e.win
-      ? `${sum}: <span class="win">victoria</span>.${res?.treasure ? ` ${res.treasure.type === 'credits' ? `Tesoro: ${fmt(res.treasure.amount)} créditos` : `Tesoro: +${res.treasure.modifier} al combate`}.` : ''}${res?.recovered ? ` Recuperas ${fmt(res.recovered)} créditos.` : ''}`
-      : `${sum}: <span class="lose">derrota</span>. Tira el dado de penalización.`;
+    const sum = `${e.dice[0]} + ${e.dice[1]}${e.bonus ? ` + ${e.bonus}` : ''} = <strong>${e.total}</strong>`;
+    if (e.win) {
+      flash($('#combatFlash'), 'hacker');
+      fx($('#combatCard'), [{ transform: 'none', filter: 'none' }, { transform: 'translate(6px,-4px) rotate(2deg)', filter: 'hue-rotate(90deg) brightness(1.8)', offset: 0.2 }, { transform: 'translate(-8px,3px) rotate(-3deg)', filter: 'brightness(.6)', offset: 0.45 }, { transform: 'scale(.96) rotate(-2deg)', filter: 'grayscale(1) brightness(.55)' }], { duration: 800, fill: 'forwards' });
+      $('#combatCard').classList.add('is-defeated');
+      pulse($('#combatOpBox'));
+      $('#combatResult').innerHTML = `${sum}: <span class="win">${esc(m.name)} cae</span>.${res?.treasure ? ` Tesoro: <strong>${res.treasure.type === 'credits' ? `${fmt(res.treasure.amount)} créditos` : `+${res.treasure.modifier} al combate`}</strong>.` : ''}${res?.recovered ? ` Recuperas <strong>${fmt(res.recovered)}</strong> créditos.` : ''}`;
+      if (res?.treasure) floatText(score, res.treasure.type === 'credits' ? `+${fmt(res.treasure.amount)}` : `+${res.treasure.modifier} combate`, 'win');
+    } else {
+      flash($('#combatFlash'), 'l1');
+      shake($('#combatOpBox'));
+      fx($('#combatCard'), [{ transform: 'scale(1)' }, { transform: 'scale(1.08)', filter: 'drop-shadow(0 0 24px var(--color-l1)) brightness(1.3)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 700 });
+      $('#combatResult').innerHTML = `${sum}: <span class="lose">derrota</span>. Tira el dado de penalización.`;
+    }
   } else {
     $('#combatDice').innerHTML = dieHtml('die--pen');
-    await wait(30);
+    await wait(40);
     throwDie($('#combatDice .die3d'), e.dice[0]);
-    await wait(1300);
-    const txt = e.penalty === 'ninguna' ? 'Sales sin heridas y sin perder créditos.' : `Herida ${e.penalty}: ${e.lost ? `pierdes ${fmt(e.lost)} créditos, que quedan en la sala` : 'no tenías créditos que perder'}.`;
-    $('#combatResult').innerHTML = `<span class="lose">${e.dice[0]}</span>. ${txt} Retrocedes una casilla.`;
+    await wait(1350);
+    const txt = e.penalty === 'ninguna' ? 'Sales sin heridas y sin perder créditos.' : `Herida <strong>${e.penalty}</strong>: ${e.lost ? `pierdes <strong>${fmt(e.lost)}</strong> créditos, que quedan en la sala` : 'no tenías créditos que perder'}.`;
+    if (e.lost) { floatText(score, `-${fmt(e.lost)}`, 'lose'); flash($('#combatFlash'), 'l1'); shake($('#combatOpBox')); }
+    $('#combatResult').innerHTML = `Sale un <span class="lose">${e.dice[0]}</span>. ${txt} Retrocedes una casilla.`;
   }
   setCombatButton();
 }
@@ -382,7 +449,7 @@ async function showRoll(e) {
 const ambush = $('#ambush');
 function openAmbush(e) {
   if (!canAct(e.player)) return;
-  $('#ambushText').textContent = `${nameOf(e.target)} está en tu casilla. Cada uno tira dos dados: quien saque más se lleva el 25 % de los créditos del otro, y el que pierde se queda un turno sin jugar.`;
+  $('#ambushText').innerHTML = `<strong>${esc(nameOf(e.target))}</strong> está en tu casilla. Cada uno tira dos dados: quien saque más se lleva el <strong>25 %</strong> de los créditos del otro, y el que pierde se queda un turno sin jugar.`;
   ambush.showModal();
 }
 $('#ambushYes').addEventListener('click', () => { ambush.close(); game.send({ type: 'ambush', player: view.pending.player, accept: true }); });
@@ -391,14 +458,17 @@ ambush.addEventListener('cancel', (e) => { e.preventDefault(); $('#ambushNo').cl
 
 const pvp = $('#pvp');
 function openPvp(e) {
-  $('#pvpA').src = art(charOf(e.player)); $('#pvpAName').textContent = nameOf(e.player);
-  $('#pvpB').src = art(charOf(e.target)); $('#pvpBName').textContent = nameOf(e.target);
+  const ca = charOf(e.player), cb = charOf(e.target);
+  $('#pvpA').src = art(ca); $('#pvpABox').className = `portrait portrait--${ca}`; $('#pvpAName').textContent = nameOf(e.player);
+  $('#pvpB').src = art(cb); $('#pvpBBox').className = `portrait portrait--${cb}`; $('#pvpBName').textContent = nameOf(e.target);
   resetPvpDice();
   $('#pvpResult').textContent = '';
   updatePvpButton();
-  if (!pvp.open) pvp.showModal();
+  if (!pvp.open) { pvp.showModal(); enter($('#pvpFight')); }
 }
-function resetPvpDice() { ['#pvpADice', '#pvpBDice'].forEach((s) => { $(s).innerHTML = dieHtml('die--a') + dieHtml('die--b'); }); }
+function resetPvpDice() {
+  ['A', 'B'].forEach((k) => { $(`#pvp${k}Dice`).innerHTML = dieHtml('die--a') + dieHtml('die--b'); $(`#pvp${k}Val`).textContent = '?'; $(`#pvp${k}Val`).className = 'score__val'; });
+}
 function updatePvpButton() {
   const pend = view.pending, btn = $('#pvpBtn');
   if (!pend || pend.kind !== 'pvp') return;
@@ -417,15 +487,22 @@ $('#pvpBtn').addEventListener('click', () => {
 pvp.addEventListener('cancel', (e) => e.preventDefault());
 async function showPvpRoll(e) {
   if (!pvp.open) openPvp({ player: view.pending.player, target: view.pending.target });
-  const side = e.player === view.pending.player ? '#pvpADice' : '#pvpBDice';
-  $(side).querySelectorAll('.die3d').forEach((d, i) => throwDie(d, e.dice[i]));
+  const k = e.player === view.pending.player ? 'A' : 'B';
+  $(`#pvp${k}Dice`).querySelectorAll('.die3d').forEach((d, i) => throwDie(d, e.dice[i]));
   await wait(1300);
-  $('#pvpResult').textContent = `${nameOf(e.player)} saca ${e.total}${e.bonus ? ` (con +${e.bonus})` : ''}.`;
-  await wait(400);
+  countUp($(`#pvp${k}Val`), e.total);
+  pulse($(`#pvp${k}Box`));
+  $('#pvpResult').innerHTML = `<strong>${esc(nameOf(e.player))}</strong> saca ${e.total}${e.bonus ? ` (con +${e.bonus})` : ''}.`;
+  await wait(500);
   updatePvpButton();
 }
 function showPvpResult(e) {
-  $('#pvpResult').innerHTML = `<span class="win">${esc(nameOf(e.winner))}</span> gana y se lleva ${fmt(e.stolen)} créditos. ${esc(nameOf(e.loser))} pierde su próximo turno.`;
+  const kw = e.winner === view.pending?.player ? 'A' : 'B', kl = kw === 'A' ? 'B' : 'A';
+  $(`#pvp${kw}Val`).className = 'score__val is-win'; $(`#pvp${kl}Val`).className = 'score__val is-lose';
+  flash($('#pvpFlash'), charOf(e.winner));
+  pulse($(`#pvp${kw}Box`)); shake($(`#pvp${kl}Box`));
+  if (e.stolen) { floatText($(`#pvp${kw}Val`).parentElement, `+${fmt(e.stolen)}`, 'win'); floatText($(`#pvp${kl}Val`).parentElement, `-${fmt(e.stolen)}`, 'lose'); }
+  $('#pvpResult').innerHTML = `<span class="win">${esc(nameOf(e.winner))}</span> gana y se lleva <strong>${fmt(e.stolen)}</strong> créditos. <em>${esc(nameOf(e.loser))}</em> pierde su próximo turno.`;
   updatePvpButton();
 }
 
@@ -436,15 +513,17 @@ function showVictory(id) {
   closeModals();
   const p = view.players.find((x) => x.id === id);
   $('#victoryArt').src = art(p.char);
+  $('#victoryBox').className = `portrait portrait--victory portrait--${p.char}`;
   $('#victory-h').textContent = mode === 'online' && id === game.me ? 'Has escapado con el botín' : `${p.name} escapa con el botín`;
   $('#victoryText').textContent = `${CHARACTERS[p.char].name} sale del complejo con ${fmt(p.credits)} créditos.`;
   try { localStorage.removeItem('cd-room'); } catch { /* sin almacenamiento */ }
   $('#victory').showModal();
+  pulse($('#victoryBox'));
 }
 
 show('scr-title');
 
 // Ganchos de prueba: ?debug=1 expone el estado para las pruebas automáticas
 if (new URLSearchParams(location.search).has('debug')) {
-  window.cd = { get view() { return view; }, get game() { return game; }, reachable: (id) => [...reachable(view, id).entries()] };
+  window.cd = { board, get view() { return view; }, get game() { return game; }, reachable: (id) => [...reachable(view, id).entries()] };
 }
