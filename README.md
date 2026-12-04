@@ -14,7 +14,7 @@ Es la versión rehecha de [dungeon-test](https://github.com/sergio15396/dungeon-
   - Los créditos perdidos se quedan en la sala y tú vuelves a la casilla desde la que entraste.
 - **Emboscadas:** si terminas en la misma casilla de pasillo o del Main Hall que otro jugador, puedes atacarle. Cada uno tira dos dados: quien gana se lleva el 25 % de los créditos del otro, y el que pierde se queda un turno sin jugar. A la misma víctima no se la puede volver a emboscar hasta pasados tres turnos propios; el panel de jugadores muestra cuánto falta.
 - **Botín:** cuando alguien junta los créditos de su objetivo, se avisa a todos, la música pasa a un tema de tensión y aparece la salida dorada en el Main Hall.
-- **Victoria:** gana quien vuelve a esa casilla del Main Hall con los créditos de su objetivo: Runner 40.000, Hacker 32.000 y Ex-Op 24.000. El Runner gana +1 permanente al combate al llegar a 10.000; el Hacker lo tiene más fácil contra los monstruos de nivel 4 en adelante. `tools/balance.mjs` simula partidas de 3 jugadores para medir el equilibrio.
+- **Victoria:** gana quien vuelve a esa casilla del Main Hall con los créditos de su objetivo: Runner 40.000, Hacker 32.000 y Ex-Op 24.000. El Runner gana +1 permanente al combate al llegar a 10.000; el Hacker lo tiene más fácil contra los monstruos de nivel 5 y 6. `tools/balance.mjs` simula partidas de 3 jugadores para medir el equilibrio.
 - **Chat y stickers:** pulsa Enter para escribir, o T para abrir la rueda de stickers (apunta y suelta la tecla; también hay un botón junto a «Chat»). Lo que envías aparece en el chat y como bocadillo sobre tu ficha. En partida local habla quien tiene el turno.
 
 ## Estructura

@@ -11,10 +11,10 @@ export const CHARACTERS = {
   },
   hacker: {
     id: 'hacker', name: 'Hacker', movement: 5, goal: 32000,
-    ability: 'Tirada objetivo más baja ante monstruos de nivel alto, ya ajustada en la carta.',
-    desc: 'Brilla en los niveles altos: tumba antes que nadie a los enemigos poderosos.',
-    pros: 'Monstruos de nivel alto más débiles', cons: 'Sin ventaja por debajo del nivel 4',
-    prosShort: 'Fuerte desde el nivel 4', consShort: 'Flojo en niveles bajos',
+    ability: 'Tirada objetivo más baja ante los monstruos de nivel 5 y 6, ya ajustada en la carta.',
+    desc: 'Brilla en los niveles 5 y 6: tumba antes que nadie a los enemigos más poderosos.',
+    pros: 'Monstruos de nivel 5 y 6 más débiles', cons: 'Sin ventaja por debajo del nivel 5',
+    prosShort: 'Fuerte en niveles 5 y 6', consShort: 'Flojo en niveles bajos',
   },
   exop: {
     id: 'exop', name: 'Ex-Op', movement: 4, goal: 24000,
