@@ -102,7 +102,7 @@ function pickCard(char, { taken, mine, clickable }) {
   el.className = `pick pick--${char}${mine ? ' is-mine' : ''}${taken && !mine ? ' is-taken' : ''}`;
   el.innerHTML = `<img src="${art(char)}" alt="" width="400" height="600"><span class="pick__name">${c.name}</span>
     <span class="pick__stats"><span>${c.movement} casillas</span><span>${fmt(c.goal)} créditos</span></span>
-    <span class="pick__traits"><span class="pick__pro"><span aria-hidden="true">+</span> ${c.pros}</span><span class="pick__con"><span aria-hidden="true">−</span> ${c.cons}</span></span>
+    <span class="pick__traits"><span class="pick__pro"><span aria-hidden="true">+</span> <span class="t-long">${c.pros}</span><span class="t-short">${c.prosShort}</span></span><span class="pick__con"><span aria-hidden="true">−</span> <span class="t-long">${c.cons}</span><span class="t-short">${c.consShort}</span></span></span>
     <span class="pick__by">${taken ? esc(taken) : 'Libre'}</span>`;
   return el;
 }
