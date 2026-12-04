@@ -82,7 +82,7 @@ body[data-screen="scr-game"] .wordmark { font-size: var(--text-md); }
 
 /* ---------- Portada ---------- */
 .screen { position: relative; z-index: var(--z-base); }
-.screen--title { min-height: 100svh; display: grid; align-content: center; padding: calc(var(--top-h) + var(--space-xl)) var(--gutter) var(--space-3xl); }
+.screen--title { min-height: 100svh; display: grid; align-content: safe center; padding: calc(var(--top-h) + var(--space-xl)) var(--gutter) var(--space-3xl); }
 .title__card { display: grid; gap: var(--space-lg); max-width: 40rem; }
 .title__card h1 { font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: clamp(2.5rem, 3.6vw + 1rem, 4.75rem); line-height: 1; color: var(--color-ink); text-shadow: 0 0 24px var(--color-paper); }
 .title__card h1 span { display: block; }
@@ -95,7 +95,7 @@ body[data-screen="scr-game"] .wordmark { font-size: var(--text-md); }
 .title__web { position: absolute; left: var(--gutter); bottom: var(--space-lg); color: var(--color-ink-2); }
 
 /* ---------- Sala ---------- */
-.screen--lobby { min-height: 100svh; display: grid; place-items: center; padding: calc(var(--top-h) + var(--space-lg)) var(--gutter) var(--space-xl); }
+.screen--lobby { min-height: 100svh; display: grid; place-items: safe center; padding: calc(var(--top-h) + var(--space-lg)) var(--gutter) var(--space-xl); }
 .lobby { width: 100%; max-width: 62rem; display: grid; gap: var(--space-lg); }
 .lobby__head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-md); }
 .lobby__head h2 { font-weight: 800; font-stretch: 125%; text-transform: uppercase; font-size: var(--text-section); line-height: 1; }
@@ -392,7 +392,7 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .fight__mid { grid-column: 1 / -1; grid-row: 2; }
   .fight .portrait, .flipcard { max-width: 11rem; justify-self: center; }
   .picks { gap: var(--space-xs); }
-  .pick { min-height: 15rem; }
+  .pick { min-height: 19rem; } /* tablet en vertical: que el texto no pise el retrato */
 }
 @media (max-width: 40rem) {
   :root { --top-h: 56px; }
@@ -402,10 +402,14 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .stage-scrim { background: linear-gradient(180deg, transparent 0%, color-mix(in oklab, var(--color-paper) 70%, transparent) 30%, color-mix(in oklab, var(--color-paper) 94%, transparent) 60%); }
   .screen--title { align-content: end; padding-bottom: var(--space-3xl); }
   .title__web { position: static; margin-top: var(--space-lg); }
-  .picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pick { min-height: 12rem; padding: var(--space-xs); }
-  .pick__name { font-size: var(--text-md); }
-  .pick__stats { display: grid; gap: 0; font-size: var(--text-xs); }
+  /* Operativos en filas: retrato a la izquierda y datos a la derecha, legibles a 360 px */
+  .picks { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+  .pick { min-height: 7.5rem; align-content: center; padding: var(--space-xs) var(--space-sm) var(--space-xs) calc(32% + var(--space-sm)); }
+  .pick img, .pick--runner img { width: 32%; height: 100%; aspect-ratio: auto; object-fit: cover; object-position: 50% 12%; transform: none; mask-image: linear-gradient(90deg, var(--color-ink) 62%, transparent); }
+  .pick::after { background: linear-gradient(90deg, transparent 22%, color-mix(in oklab, var(--color-paper) 80%, transparent) 38%, var(--color-paper)); }
+  .pick__name { font-size: var(--text-lg); }
+  .pick__stats { font-size: var(--text-xs); }
+  .pick__traits { font-size: var(--text-xs); margin-block: 0; }
   .seat { grid-template-columns: minmax(0, 1fr) auto; }
   .seat__chars { grid-column: 1 / -1; }
   .seat__chars .chip { flex: 1; }
@@ -434,6 +438,43 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .fight .portrait, .flipcard { max-width: 8.5rem; }
   .die3d { --s: 54px; }
   .score__val { font-size: var(--text-2xl); }
+}
+/* Pantallas bajas (móvil en horizontal): todo más compacto y el combate en tres columnas */
+@media (max-height: 34rem) and (orientation: landscape) {
+  :root { --top-h: 52px; }
+  .screen--title { padding-block: calc(var(--top-h) + var(--space-sm)) var(--space-md); }
+  .title__card { gap: var(--space-sm); }
+  .title__card h1 { font-size: clamp(1.9rem, 5vh + 1rem, 3rem); }
+  .title__lead { font-size: var(--text-sm); }
+  .title__web { position: static; margin-top: var(--space-sm); }
+  .screen--lobby { padding-block: calc(var(--top-h) + var(--space-xs)) var(--space-md); }
+  .lobby { gap: var(--space-sm); }
+  .lobby__head h2 { font-size: var(--text-xl); }
+  .pick { min-height: 10rem; padding: var(--space-xs); }
+  .pick::after { background: linear-gradient(180deg, transparent 10%, color-mix(in oklab, var(--color-paper) 88%, transparent) 45%, var(--color-paper)); }
+  .pick__name { font-size: var(--text-md); }
+  .pick__traits { font-size: var(--text-xs); }
+  .turn { padding: var(--space-2xs) var(--space-sm); }
+  .turn__name { font-size: var(--text-md); }
+  .players { width: 12rem; gap: var(--space-2xs); }
+  .player { padding: var(--space-2xs) var(--space-xs); }
+  .modal { padding: var(--space-md); max-height: calc(100svh - 2 * var(--space-xs)); }
+  .modal h2 { font-size: var(--text-xl); }
+  .fight { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-md); }
+  .fight__mid { grid-column: auto; grid-row: auto; gap: var(--space-2xs); }
+  .fight .portrait, .flipcard { max-width: calc((100svh - 5rem) * 2 / 3); }
+  .dice { padding-block: var(--space-xs) 0; gap: var(--space-md); }
+  .die3d { --s: 46px; }
+  .score__val { font-size: var(--text-2xl); }
+  .wheel { --r: min(6rem, 32svh); }
+  .wheel__item .sticker { width: 56px; height: 56px; }
+  .chat__list { max-height: 34svh; min-height: 3rem; }
+  .log.is-open .log__list { max-height: 50svh; }
+}
+/* Dedos en lugar de ratón: objetivos táctiles de 44 px */
+@media (pointer: coarse) {
+  .log__toggle { min-height: 44px; }
+  .chat__input, .chat__send { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cube, .flipcard img, .flipcard::after, .player__bar::after { transition: none; }

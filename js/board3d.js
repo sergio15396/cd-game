@@ -609,7 +609,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) { down = null; return; }
     down = null;
     const cell = cellAt(e);
-    if (cell && onPick) onPick(cell);
+    if (cell && onPick) onPick(cell, e.pointerType);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || !onHover) return;

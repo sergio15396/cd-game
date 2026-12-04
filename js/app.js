@@ -287,6 +287,7 @@ function safeTag(p) {
 }
 
 function render() {
+  armed = null;
   if (!view) return;
   // Con alguien que ya tiene su botín, la música se intensifica y la salida se enciende
   const hot = view.phase === 'playing' && view.players.some((p) => p.credits >= CHARACTERS[p.char].goal);
@@ -351,13 +352,25 @@ function logLine(l) {
 }
 
 // ---------- Tablero ----------
-board?.onPick((cell) => {
+// Con el dedo no hay «pasar por encima»: el primer toque enseña el camino y el segundo, en el mismo
+// sitio, mueve la ficha. Con ratón basta un clic (el camino ya se ve al pasar).
+let armed = null, armedHint = false;
+board?.onPick((cell, kind) => {
   if (!view || view.phase !== 'playing' || view.pending) return;
   const cur = actor();
   if (!canAct(cur.id)) return;
   const to = nodeAt(...cell); // cualquier casilla de una sala es la sala entera
-  const path = reachable(view, cur.id).get(to[0] * 100 + to[1]);
-  if (!path) return;
+  const k = to[0] * 100 + to[1];
+  const path = reachable(view, cur.id).get(k);
+  if (!path) { armed = null; board.showPath(null); return; }
+  if (kind !== 'mouse' && armed !== k) {
+    armed = k;
+    board.showPath(path, cur.char);
+    sfx('select');
+    if (!armedHint) { armedHint = true; toast('Toca otra vez para moverte'); }
+    return;
+  }
+  armed = null;
   game.send({ type: 'move', player: cur.id, to });
 });
 board?.onHover((cell, path) => board.showPath(path || null, actor()?.char));
