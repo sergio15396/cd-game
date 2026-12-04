@@ -6,6 +6,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createGame, applyAction, viewFor } from '../shared/rules.js';
 import { CHARACTER_IDS } from '../shared/data.js';
+import { STICKER_IDS, CHAT_MAX } from '../shared/stickers.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
@@ -15,6 +16,8 @@ const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) 
 const OFFLINE_GRACE_MS = 20_000;          // si el jugador al que le toca se desconecta, su turno pasa a los 20 s
 const LOBBY_GRACE_MS = 60_000;            // en la sala de espera, se le guarda el sitio un minuto
 const IDLE_CLEANUP_MS = 24 * 3600_000;    // las salas sin actividad se borran al día
+const CHAT_KEEP = 40;                     // mensajes que se guardan para quien entra o se reconecta
+const CHAT_GAP_MS = 700;                  // como mucho un mensaje cada 0,7 s por jugador
 
 export default {
   async fetch(request, env) {
@@ -43,6 +46,7 @@ export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.data = null;
+    this.lastChat = new Map(); // jugador -> hora de su último mensaje (en memoria: basta contra el spam)
     ctx.blockConcurrencyWhile(async () => { this.data = (await ctx.storage.get('data')) || null; });
   }
 
@@ -105,6 +109,7 @@ export class GameRoom extends DurableObject {
       await this.save();
       this.broadcast(this.lobbyMsg());
       if (d.game) { this.send(ws, this.stateMsg([])); this.broadcast(this.stateMsg([])); }
+      this.send(ws, { t: 'chatlog', list: d.chat || [] });
       return;
     }
     if (!me) return;
@@ -136,6 +141,21 @@ export class GameRoom extends DurableObject {
       d.game = res.state;
       await this.save();
       this.broadcast(this.stateMsg(res.events));
+      return;
+    }
+    if (msg.t === 'chat') {
+      const now = Date.now();
+      if (now - (this.lastChat.get(me) || 0) < CHAT_GAP_MS) return;
+      const sticker = STICKER_IDS.includes(msg.sticker) ? msg.sticker : null;
+      const text = sticker ? '' : String(msg.text || '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+      if (!sticker && !text) return;
+      this.lastChat.set(me, now);
+      const char = d.game?.players.find((p) => p.id === me)?.char || player.char || null;
+      const entry = { id: crypto.randomUUID().slice(0, 8), from: me, name: player.name, char, text, sticker, at: now };
+      (d.chat ||= []).push(entry);
+      if (d.chat.length > CHAT_KEEP) d.chat.splice(0, d.chat.length - CHAT_KEEP);
+      await this.save();
+      this.broadcast({ t: 'chat', msg: entry });
       return;
     }
     if (msg.t === 'leave') {

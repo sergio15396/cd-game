@@ -428,6 +428,17 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
       t.pos = pl.pos;
     }));
   }
+  // Punto de la pantalla sobre la cabeza de una ficha (para los bocadillos del chat)
+  const head = new THREE.Vector3();
+  function tokenScreen(playerId) {
+    const t = tokens.get(playerId);
+    if (!t) return null;
+    t.holder.getWorldPosition(head);
+    head.y += 1.5 * t.holder.scale.y;
+    head.project(camera);
+    const r = canvas.getBoundingClientRect();
+    return { x: r.left + ((head.x + 1) / 2) * r.width, y: r.top + ((1 - head.y) / 2) * r.height, on: head.z < 1 && Math.abs(head.x) < 1.1 && Math.abs(head.y) < 1.1 };
+  }
   function setTurn(playerId) {
     tokens.forEach((t, id) => { t.ring.material.opacity = id === playerId ? 0.9 : 0; });
   }
@@ -650,7 +661,7 @@ export function createBoard(canvas, { small = false, reduce = false } = {}) {
 
   return {
     debugCamera: (pos, look) => { controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI / 2; camera.position.set(...pos); controls.target.set(...look); controls.update(); },
-    setPlayers, placeAll, setTurn, animateMove, setRoom, setReachable, showPath, focus, setIntro, resize,
+    setPlayers, placeAll, setTurn, tokenScreen, animateMove, setRoom, setReachable, showPath, focus, setIntro, resize,
     onPick: (fn) => { onPick = fn; }, onHover: (fn) => { onHover = fn; }, onStep: (fn) => { onStep = fn; }, setDropped, setFree, setGoalHot: (on) => { goalHot = !!on; goal.visible = goalHot; }, // la salida solo aparece cuando alguien tiene el botín
     pause: () => { running = false; }, resume: () => { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } },
   };

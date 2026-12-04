@@ -6,6 +6,8 @@ import { LocalGame, OnlineGame, createRoom } from './transport.js';
 import { reachable, ROOM_BY_ID, fmt, ambushWait, nodeAt } from '../shared/rules.js';
 import { CHARACTERS, CHARACTER_IDS, MONSTERS, cardBack } from '../shared/data.js';
 import { initAudio, sfx, setIntense, playEnding, audioDebug } from './audio.js';
+import { STICKERS } from '../shared/stickers.js';
+import { stickerSvg } from './stickers.js';
 
 const $ = (s) => document.querySelector(s);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -156,6 +158,7 @@ function goOnline(code, name) {
   mode = 'online';
   game?.close();
   game = new OnlineGame(code, name);
+  resetChat();
   try { localStorage.setItem('cd-room', JSON.stringify({ code: game.code, name })); } catch { /* sin almacenamiento */ }
   show('scr-lobby');
   $('#lobby-h').textContent = 'Elige operativo';
@@ -164,6 +167,7 @@ function goOnline(code, name) {
   hint.textContent = 'Conectando…';
   game.on('lobby', (msg) => { lobby = msg; if (!view) renderOnlineLobby(); });
   game.on('state', onState);
+  game.on('chat', onChat); game.on('chatlog', onChatLog);
   game.on('error', (e) => {
     if (e.fatal) { try { localStorage.removeItem('cd-room'); } catch { /* sin almacenamiento */ } show('scr-title'); titleError(e.message); return; }
     toast(e.message, 'toast--error');
@@ -200,6 +204,8 @@ startBtn.addEventListener('click', () => {
     if (players.some((p) => used.has(p.char) || !used.add(p.char))) { hint.textContent = 'Cada jugador necesita un operativo distinto.'; return; }
     game = new LocalGame();
     game.on('state', onState);
+    game.on('chat', onChat);
+    resetChat();
     game.on('error', (e) => toast(e.message, 'toast--error'));
     game.start(players);
   } else game.startGame();
@@ -372,6 +378,143 @@ $('#freeBtn').addEventListener('click', () => {
 $('#logToggle').addEventListener('click', () => {
   const open = $('#logBox').classList.toggle('is-open');
   $('#logToggle').setAttribute('aria-expanded', String(open));
+  if (open) setChat(false);
+});
+
+// ---------- Chat y stickers ----------
+// Los mensajes llegan del transporte (en línea, del servidor; en local, del propio dispositivo, firmados por
+// quien tiene el turno). Cada uno sale en el panel de chat y, un momento, como bocadillo sobre la ficha.
+const chatList = $('#chatList'), chatInput = $('#chatInput'), wheel = $('#wheel');
+let chatOpen = false, unread = 0, lastSent = 0;
+const chatAuthor = () => (mode === 'local' ? actor() : null);
+function sendChat(payload) {
+  const now = Date.now();
+  if (now - lastSent < 700 || !game?.chat || !view) return; // el servidor tampoco acepta más de uno cada 0,7 s
+  lastSent = now;
+  game.chat(payload, chatAuthor());
+}
+function setUnread(n) { unread = n; $('#chatBadge').hidden = !n; $('#chatBadge').textContent = n > 9 ? '9+' : String(n); }
+function setChat(open) {
+  chatOpen = open;
+  $('#chatPanel').hidden = !open;
+  $('#chatToggle').setAttribute('aria-expanded', String(open));
+  $('#logBox').classList.toggle('is-chat', open);
+  if (open) {
+    $('#logBox').classList.remove('is-open'); $('#logToggle').setAttribute('aria-expanded', 'false');
+    setUnread(0);
+    chatInput.placeholder = mode === 'local' && actor() ? `Escribe como ${actor().name}` : 'Escribe y pulsa Enter';
+    chatList.scrollTop = chatList.scrollHeight;
+  }
+}
+function resetChat() { chatList.replaceChildren(); setUnread(0); setChat(false); }
+function chatLine(m) {
+  const li = document.createElement('li');
+  li.className = `chat__line chat__line--${m.char || 'none'}${m.sticker ? ' chat__line--sticker' : ''}`;
+  const time = new Date(m.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  li.innerHTML = `<span class="chat__who">${esc(m.name)}</span> <time class="chat__time" datetime="${new Date(m.at).toISOString()}">${time}</time>`;
+  if (m.sticker) li.insertAdjacentHTML('beforeend', stickerSvg(m.sticker, { size: 52 }));
+  else { const t = document.createElement('p'); t.className = 'chat__text'; t.textContent = m.text; li.append(t); }
+  chatList.append(li);
+  while (chatList.children.length > 60) chatList.firstElementChild.remove();
+  chatList.scrollTop = chatList.scrollHeight;
+}
+function onChatLog({ list }) { chatList.replaceChildren(); (list || []).forEach(chatLine); }
+function onChat({ msg }) {
+  chatLine(msg);
+  bubble(msg);
+  if (msg.sticker) sfx('select');
+  if (!chatOpen && msg.from !== game?.me && mode === 'online') setUnread(unread + 1);
+}
+// Bocadillo sobre la ficha de quien habla: sigue a la ficha aunque se mueva la cámara
+const bubbles = new Map();
+function bubble(m) {
+  if (!board || !view?.players.some((p) => p.id === m.from)) return;
+  bubbles.get(m.from)?.el.remove();
+  const el = document.createElement('div');
+  el.className = `bubble bubble--${m.char || 'none'}${m.sticker ? ' bubble--sticker' : ''}`;
+  el.setAttribute('aria-hidden', 'true');
+  if (m.sticker) el.innerHTML = stickerSvg(m.sticker, { size: small ? 72 : 96, title: false });
+  else el.textContent = m.text.length > 70 ? `${m.text.slice(0, 68)}…` : m.text;
+  $('#scr-game').append(el);
+  const b = { el, until: performance.now() + (m.sticker ? 2600 : 3800) };
+  bubbles.set(m.from, b);
+  const follow = (now) => {
+    if (bubbles.get(m.from) !== b) return;
+    if (now > b.until) { el.classList.add('is-gone'); setTimeout(() => el.remove(), 300); bubbles.delete(m.from); return; }
+    const pos = board.tokenScreen(m.from);
+    el.hidden = !pos?.on;
+    if (pos) el.style.translate = `${Math.round(pos.x)}px ${Math.round(pos.y)}px`;
+    requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+}
+$('#chatToggle').addEventListener('click', () => { setChat(!chatOpen); if (chatOpen) chatInput.focus(); });
+$('#chatForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = chatInput.value.trim();
+  if (!text) { chatInput.blur(); return; }
+  sendChat({ text });
+  chatInput.value = '';
+});
+chatInput.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); chatInput.blur(); setChat(false); } });
+
+// Rueda: ocho stickers en círculo. Con la tecla T se abre donde está el ratón y se elige soltando la tecla
+// sobre uno (como en los shooters); con el botón o en táctil, se pulsa el sticker.
+const SLICES = STICKERS.map((st, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'wheel__item'; b.setAttribute('role', 'menuitem'); b.dataset.id = st.id;
+  b.style.setProperty('--a', `${i * 45}deg`);
+  b.innerHTML = stickerSvg(st.id, { size: 72, title: false });
+  b.setAttribute('aria-label', st.label);
+  b.addEventListener('click', () => { sendChat({ sticker: st.id }); closeWheel(); });
+  b.addEventListener('pointerenter', () => pickSlice(i));
+  b.addEventListener('focus', () => pickSlice(i));
+  wheel.append(b);
+  return b;
+});
+let wheelAt = null, slice = -1, holdT = false;
+function pickSlice(i) {
+  slice = i;
+  SLICES.forEach((b, k) => b.classList.toggle('is-active', k === i));
+  $('#wheelLabel').textContent = i >= 0 ? STICKERS[i].label : 'Elige';
+}
+function openWheel(x, y, viaKey = false) {
+  if (!view || document.body.dataset.screen !== 'scr-game' || document.querySelector('dialog[open]')) return;
+  const r = Math.min(170, innerWidth / 2 - 8, innerHeight / 2 - 8);
+  wheelAt = [Math.min(Math.max(x, r), innerWidth - r), Math.min(Math.max(y, r), innerHeight - r)];
+  wheel.style.left = `${wheelAt[0]}px`; wheel.style.top = `${wheelAt[1]}px`;
+  wheel.hidden = false; holdT = viaKey;
+  $('#stickerBtn').setAttribute('aria-expanded', 'true');
+  pickSlice(-1);
+  if (!viaKey) SLICES[0].focus();
+}
+function closeWheel() { wheel.hidden = true; wheelAt = null; holdT = false; $('#stickerBtn').setAttribute('aria-expanded', 'false'); }
+let mouse = [innerWidth / 2, innerHeight / 2];
+addEventListener('pointermove', (e) => {
+  mouse = [e.clientX, e.clientY];
+  if (!wheelAt) return;
+  // como en los juegos: basta con apuntar en la dirección del sticker
+  const dx = e.clientX - wheelAt[0], dy = e.clientY - wheelAt[1];
+  if (Math.hypot(dx, dy) < 34) { pickSlice(-1); return; }
+  pickSlice(Math.round(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360 / 45) % 8);
+});
+$('#stickerBtn').addEventListener('click', () => {
+  if (wheelAt) { closeWheel(); return; }
+  openWheel(innerWidth / 2, innerHeight / 2);
+});
+addEventListener('pointerdown', (e) => { if (wheelAt && !wheel.contains(e.target) && e.target !== $('#stickerBtn') && !$('#stickerBtn').contains(e.target)) closeWheel(); });
+addEventListener('keydown', (e) => {
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+  if (e.key === 'Escape' && wheelAt) { closeWheel(); return; }
+  if (typing || document.body.dataset.screen !== 'scr-game') return;
+  if ((e.key === 't' || e.key === 'T') && !e.repeat && !wheelAt) { e.preventDefault(); openWheel(mouse[0], mouse[1], true); }
+  else if (e.key === 'Enter' && !wheelAt && !document.querySelector('dialog[open]')) { e.preventDefault(); setChat(true); chatInput.focus(); }
+});
+addEventListener('keyup', (e) => {
+  if ((e.key === 't' || e.key === 'T') && holdT) {
+    if (slice >= 0) sendChat({ sticker: STICKERS[slice].id });
+    closeWheel();
+  }
 });
 
 // ---------- Efectos ----------

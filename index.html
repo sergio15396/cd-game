@@ -120,8 +120,25 @@
       </div>
       <ol class="players" id="players" aria-label="Operativos"></ol>
       <div class="log" id="logBox">
-        <button type="button" class="log__toggle" id="logToggle" aria-expanded="false" aria-controls="logList">Registro</button>
+        <div class="log__bar">
+          <button type="button" class="log__toggle" id="logToggle" aria-expanded="false" aria-controls="logList">Registro</button>
+          <button type="button" class="log__toggle" id="chatToggle" aria-expanded="false" aria-controls="chatPanel">Chat <span class="log__badge" id="chatBadge" hidden></span></button>
+          <button type="button" class="log__toggle log__toggle--icon" id="stickerBtn" aria-haspopup="true" aria-expanded="false" aria-controls="wheel" aria-label="Stickers (tecla T)" title="Stickers (T)">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 4v10l-4 4H7l-4-4V7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 10.5h2M13.5 10.5h2M9 14.5q3 2.5 6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
         <ol class="log__list" id="logList"></ol>
+        <div class="chat" id="chatPanel" hidden>
+          <ol class="chat__list" id="chatList" aria-live="polite"></ol>
+          <form class="chat__form" id="chatForm" autocomplete="off">
+            <label class="visually-hidden" for="chatInput">Mensaje</label>
+            <input class="field__input chat__input" id="chatInput" maxlength="140" placeholder="Escribe y pulsa Enter">
+            <button type="submit" class="btn chat__send">Enviar</button>
+          </form>
+        </div>
+      </div>
+      <div class="wheel" id="wheel" role="menu" aria-label="Stickers" hidden>
+        <span class="wheel__label" id="wheelLabel" aria-hidden="true"></span>
       </div>
     </section>
   </main>
