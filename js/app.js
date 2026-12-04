@@ -134,7 +134,7 @@ function renderLocalLobby() {
     const row = document.createElement('div');
     row.className = `seat${seats.length > 1 && i === activeSeat ? ' is-active' : ''}`;
     row.addEventListener('focusin', () => { if (activeSeat !== i) { activeSeat = i; picksEl.querySelectorAll('.pick').forEach((el, k) => { const mine = seats[i].char === CHARACTER_IDS[k]; el.classList.toggle('is-mine', mine); el.setAttribute('aria-checked', String(mine)); }); seatsEl.querySelectorAll('.seat').forEach((r, k) => r.classList.toggle('is-active', k === i)); } });
-    row.innerHTML = `<label class="field seat__name"><span class="visually-hidden">Nombre del jugador ${i + 1}</span><input class="field__input" maxlength="18" value="${esc(seat.name)}"></label>
+    row.innerHTML = `<span class="seat__dot seat__dot--${seat.char}" aria-hidden="true"></span><label class="field seat__name"><span class="visually-hidden">Nombre del jugador ${i + 1}</span><input class="field__input" maxlength="18" value="${esc(seat.name)}"></label>
       <div class="seat__chars" role="radiogroup" aria-label="Operativo del jugador ${i + 1}">${CHARACTER_IDS.map((ch) => `<button type="button" role="radio" class="chip chip--${ch}" data-char="${ch}" aria-checked="${seat.char === ch}" ${seats.some((s, k) => k !== i && s.char === ch) ? 'disabled' : ''}>${CHARACTERS[ch].name}</button>`).join('')}</div>
       ${i > 0 ? `<button type="button" class="icon-btn seat__remove" aria-label="Quitar jugador ${i + 1}">×</button>` : ''}`;
     row.querySelector('input').addEventListener('input', (e) => { seat.name = e.target.value; picksEl.querySelectorAll('.pick__by').forEach(() => {}); });
@@ -150,7 +150,7 @@ function renderLocalLobby() {
     seatsEl.append(add);
   }
   startBtn.disabled = false;
-  hint.textContent = seats.length === 1 ? 'Una sola persona: perfecta para aprender las reglas.' : `${seats.length} jugadores por turnos en este dispositivo.`;
+  hint.textContent = 'Toca un operativo para dárselo al jugador marcado.';
 }
 
 // Partida en línea
@@ -391,7 +391,7 @@ $('#freeBtn').addEventListener('click', () => {
 $('#logToggle').addEventListener('click', () => {
   const open = $('#logBox').classList.toggle('is-open');
   $('#logToggle').setAttribute('aria-expanded', String(open));
-  if (open) setChat(false);
+  if (open) { setChat(false); requestAnimationFrame(() => { $('#logList').scrollTop = $('#logList').scrollHeight; }); } // siempre por lo último
 });
 
 // ---------- Chat y stickers ----------
@@ -416,7 +416,7 @@ function setChat(open) {
     $('#logBox').classList.remove('is-open'); $('#logToggle').setAttribute('aria-expanded', 'false');
     setUnread(0);
     chatInput.placeholder = mode === 'local' && actor() ? `Escribe como ${actor().name}` : 'Escribe y pulsa Enter';
-    chatList.scrollTop = chatList.scrollHeight;
+    requestAnimationFrame(() => { chatList.scrollTop = chatList.scrollHeight; }); // siempre por lo último
   }
 }
 function resetChat() { chatList.replaceChildren(); setUnread(0); setChat(false); }
@@ -425,7 +425,7 @@ function chatLine(m) {
   li.className = `chat__line chat__line--${m.char || 'none'}${m.sticker ? ' chat__line--sticker' : ''}`;
   const time = new Date(m.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   li.innerHTML = `<span class="chat__who">${esc(m.name)}</span> <time class="chat__time" datetime="${new Date(m.at).toISOString()}">${time}</time>`;
-  if (m.sticker) li.insertAdjacentHTML('beforeend', stickerSvg(m.sticker, { size: 52 }));
+  if (m.sticker) li.insertAdjacentHTML('beforeend', stickerSvg(m.sticker, { size: 40 }));
   else { const t = document.createElement('p'); t.className = 'chat__text'; t.textContent = m.text; li.append(t); }
   chatList.append(li);
   while (chatList.children.length > 60) chatList.firstElementChild.remove();
@@ -446,7 +446,7 @@ function bubble(m) {
   const el = document.createElement('div');
   el.className = `bubble bubble--${m.char || 'none'}${m.sticker ? ' bubble--sticker' : ''}`;
   el.setAttribute('aria-hidden', 'true');
-  if (m.sticker) el.innerHTML = stickerSvg(m.sticker, { size: small ? 72 : 96, title: false });
+  if (m.sticker) el.innerHTML = stickerSvg(m.sticker, { size: small ? 52 : 68, title: false });
   else el.textContent = m.text.length > 70 ? `${m.text.slice(0, 68)}…` : m.text;
   $('#scr-game').append(el);
   const b = { el, until: performance.now() + (m.sticker ? 2600 : 3800) };
@@ -477,7 +477,7 @@ const SLICES = STICKERS.map((st, i) => {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'wheel__item'; b.setAttribute('role', 'menuitem'); b.dataset.id = st.id;
   b.style.setProperty('--a', `${i * 45}deg`);
-  b.innerHTML = stickerSvg(st.id, { size: 72, title: false });
+  b.innerHTML = stickerSvg(st.id, { size: 60, title: false });
   b.setAttribute('aria-label', st.label);
   b.addEventListener('click', () => { sendChat({ sticker: st.id }); closeWheel(); });
   b.addEventListener('pointerenter', () => pickSlice(i));
@@ -493,7 +493,7 @@ function pickSlice(i) {
 }
 function openWheel(x, y, viaKey = false) {
   if (!view || document.body.dataset.screen !== 'scr-game' || document.querySelector('dialog[open]')) return;
-  const r = Math.min(170, innerWidth / 2 - 8, innerHeight / 2 - 8);
+  const r = Math.min(150, innerWidth / 2 - 8, innerHeight / 2 - 8);
   wheelAt = [Math.min(Math.max(x, r), innerWidth - r), Math.min(Math.max(y, r), innerHeight - r)];
   wheel.style.left = `${wheelAt[0]}px`; wheel.style.top = `${wheelAt[1]}px`;
   wheel.hidden = false; holdT = viaKey;

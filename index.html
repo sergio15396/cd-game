@@ -30,7 +30,7 @@
 
   <!-- Barra superior común: marca, música y salida -->
   <header class="top">
-    <a class="wordmark" href="https://sergio15396.github.io/cd-web/" target="_blank" rel="noopener" aria-label="CyberDungeon, web oficial (se abre en otra pestaña)">CyberDungeon</a>
+    <a class="wordmark" href="https://sergio15396.github.io/cd-web/" target="_blank" rel="noopener" aria-label="CyberDungeon, web oficial (se abre en otra pestaña)"><img class="wordmark__icon" src="favicon/favicon.svg" width="28" height="28" alt=""><span class="wordmark__text">CyberDungeon</span></a>
     <div class="top__tools">
       <!-- Sonido: música y efectos, cada uno con su silencio y su volumen -->
       <div class="sound" data-src="audio/cyberdungeon-theme.mp3?v=3" data-tension="audio/cyberdungeon-tension.mp3?v=2">
@@ -116,13 +116,13 @@
         <button type="button" class="icon-btn" id="freeBtn" aria-pressed="false" aria-label="Vista libre">
           <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4.5 0 8 2.2 8 5s-3.5 5-8 5-8-2.2-8-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m2 6 2 2 2.5-1.6M12 13v8M8.5 18l3.5 3 3.5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <button type="button" class="btn" id="endTurnBtn" disabled>Terminar turno</button>
+        <button type="button" class="btn" id="endTurnBtn" disabled>Terminar<span class="end__long">turno</span></button>
       </div>
       <ol class="players" id="players" aria-label="Operativos"></ol>
       <div class="log" id="logBox">
         <div class="log__bar">
-          <button type="button" class="log__toggle" id="logToggle" aria-expanded="false" aria-controls="logList">Registro</button>
-          <button type="button" class="log__toggle" id="chatToggle" aria-expanded="false" aria-controls="chatPanel">Chat <span class="log__badge" id="chatBadge" hidden></span></button>
+          <button type="button" class="log__toggle" id="logToggle" aria-expanded="false" aria-controls="logList" aria-label="Registro"><svg class="log__icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="log__txt">Registro</span></button>
+          <button type="button" class="log__toggle" id="chatToggle" aria-expanded="false" aria-controls="chatPanel" aria-label="Chat"><svg class="log__icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="log__txt">Chat</span> <span class="log__badge" id="chatBadge" hidden></span></button>
           <button type="button" class="log__toggle log__toggle--icon" id="stickerBtn" aria-haspopup="true" aria-expanded="false" aria-controls="wheel" aria-label="Stickers (tecla T)" title="Stickers (T)">
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 4v10l-4 4H7l-4-4V7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 10.5h2M13.5 10.5h2M9 14.5q3 2.5 6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </button>
