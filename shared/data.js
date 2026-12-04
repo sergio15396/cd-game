@@ -3,22 +3,22 @@
 
 export const CHARACTERS = {
   runner: {
-    id: 'runner', name: 'Runner', movement: 5, goal: 20000,
+    id: 'runner', name: 'Runner', movement: 5, goal: 32000,
     ability: 'Con 10.000 créditos gana +1 permanente a todas sus tiradas de combate.',
     desc: 'Equilibrio y progresión constante: cuanto más rico, más fuerte.',
-    pros: '+1 a todas sus tiradas al llegar a 10.000', cons: 'Su ventaja llega a mitad de partida',
+    pros: '+1 a todas sus tiradas al llegar a 10.000', cons: 'Sin ventaja hasta los 10.000',
   },
   hacker: {
-    id: 'hacker', name: 'Hacker', movement: 5, goal: 30000,
-    ability: 'Tirada objetivo más baja ante monstruos de nivel alto, ya ajustada en la carta.',
+    id: 'hacker', name: 'Hacker', movement: 5, goal: 40000, startBonus: 1,
+    ability: '+1 a todas sus tiradas desde el inicio y tirada objetivo más baja ante monstruos de nivel alto.',
     desc: 'Necesita más créditos que nadie, pero tumba antes a los enemigos poderosos.',
-    pros: 'Monstruos de nivel alto más fáciles', cons: 'Necesita el triple que el Ex-Op',
+    pros: '+1 al combate desde el inicio', cons: 'El objetivo más alto: 40.000',
   },
   exop: {
-    id: 'exop', name: 'Ex-Op', movement: 4, goal: 10000,
+    id: 'exop', name: 'Ex-Op', movement: 4, goal: 14000,
     ability: 'Sus enemigos son bastante más duros, a cambio del objetivo más bajo.',
     desc: 'Veterano militar con poco movimiento. Para jugadores confiados.',
-    pros: 'El objetivo más bajo: 10.000', cons: 'Una casilla menos y monstruos más duros',
+    pros: 'El objetivo más bajo: 14.000', cons: 'Una casilla menos y monstruos más duros',
   },
 };
 export const CHARACTER_IDS = ['runner', 'hacker', 'exop'];
@@ -45,8 +45,8 @@ const pool = (spec) => spec.flatMap(([kind, value, n]) => Array.from({ length: n
 export const TREASURES = {
   1: pool([['c', 250, 2], ['c', 500, 2], ['c', 750, 2], ['c', 1000, 2], ['b', 1, 1]]),
   2: pool([['c', 750, 2], ['c', 1000, 2], ['c', 1500, 2], ['c', 2000, 2], ['b', 1, 1]]),
-  3: pool([['c', 1000, 5], ['c', 1500, 4], ['c', 2000, 4], ['c', 3000, 2], ['b', 1, 1]]),
-  4: pool([['c', 2000, 5], ['c', 2500, 5], ['c', 3000, 5], ['c', 4000, 2], ['b', 1, 1]]),
+  3: pool([['c', 1000, 4], ['c', 1500, 4], ['c', 2000, 4], ['c', 3000, 2], ['b', 1, 2]]),
+  4: pool([['c', 2000, 4], ['c', 2500, 5], ['c', 3000, 5], ['c', 4000, 2], ['b', 1, 1], ['b', 2, 1]]),
   5: pool([['c', 3000, 5], ['c', 3500, 4], ['c', 4000, 5], ['b', 1, 1], ['b', 2, 1]]),
   6: pool([['c', 4000, 4], ['c', 5000, 5], ['c', 6000, 2], ['b', 2, 1]]),
 };

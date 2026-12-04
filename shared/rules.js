@@ -85,7 +85,7 @@ export function createGame({ seed = String(Date.now()), players }) {
     v: 1, rng: hash(String(seed)) || 1, phase: 'playing', seq: 0,
     players: players.map((p) => ({
       id: String(p.id), name: String(p.name).slice(0, 18) || 'Operativo', char: p.char,
-      pos: [...START[p.char]], credits: 0, bonus: 0, runnerBonus: false, skip: false, treasures: [], wounds: 0,
+      pos: [...START[p.char]], credits: 0, bonus: CHARACTERS[p.char].startBonus || 0, runnerBonus: false, skip: false, treasures: [], wounds: 0,
     })),
     turn: 0, moves: 0, rooms: {}, pending: null, winner: null, log: [],
   };
