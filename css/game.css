@@ -105,8 +105,10 @@ body[data-screen="scr-game"] .wordmark { font-size: var(--text-md); }
 .code__value { padding: var(--space-xs) var(--space-md); border: 2px dashed var(--color-accent); border-radius: var(--radius-control); background: var(--color-paper-2); color: var(--color-ink); font-family: var(--font-display); font-weight: 800; font-stretch: 125%; font-size: var(--text-2xl); letter-spacing: 0.08em; cursor: copy; transition: background-color var(--dur-short) var(--ease-out); }
 .code__value:hover { background: var(--color-paper-3); }
 .code__value:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
-.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); }
-.pick { --op: var(--color-runner); position: relative; display: grid; grid-template-rows: auto auto auto auto; align-content: end; gap: var(--space-2xs); min-height: 20rem; padding: var(--space-md); border: 2px solid var(--color-rule); border-radius: var(--radius-card); background: linear-gradient(180deg, transparent 30%, var(--color-paper) 88%), color-mix(in oklab, var(--op) 22%, var(--color-paper)); color: var(--color-ink); text-align: left; overflow: hidden; isolation: isolate; font: inherit; transition: border-color var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-out); }
+.picks { --pick-art: 11rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(var(--pick-art), 1fr) auto auto auto auto; gap: 0 var(--space-md); }
+/* Las tres cartas comparten filas (subgrid): retrato, nombre, datos, ventajas y jugador quedan alineados entre sí */
+.pick__name { grid-row: 2; } .pick__stats { grid-row: 3; } .pick__traits { grid-row: 4; } .pick__by { grid-row: 5; }
+.pick { --op: var(--color-runner); position: relative; display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: var(--space-2xs); padding: var(--space-md); border: 2px solid var(--color-rule); border-radius: var(--radius-card); background: linear-gradient(180deg, transparent 30%, var(--color-paper) 88%), color-mix(in oklab, var(--op) 22%, var(--color-paper)); color: var(--color-ink); text-align: left; overflow: hidden; isolation: isolate; font: inherit; transition: border-color var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-out); }
 button.pick { cursor: var(--cursor-hand); }
 button.pick:hover:not([disabled]) { border-color: var(--op); transform: translateY(-2px); }
 .pick:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
@@ -395,7 +397,7 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .fight__mid { grid-column: 1 / -1; grid-row: 2; }
   .fight .portrait, .flipcard { max-width: 11rem; justify-self: center; }
   .picks { gap: var(--space-xs); }
-  .pick { min-height: 19rem; } /* tablet en vertical: que el texto no pise el retrato */
+  .picks { --pick-art: 10rem; } /* tablet en vertical: que el texto no pise el retrato */
 }
 @media (max-width: 40rem) {
   :root { --top-h: 56px; }
@@ -406,7 +408,9 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .screen--title { align-content: end; padding-bottom: var(--space-3xl); }
   .title__web { position: static; margin-top: var(--space-lg); }
   /* Operativos en filas: retrato a la izquierda y datos a la derecha, legibles a 360 px */
-  .picks { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+  .picks { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: var(--space-xs); }
+  .pick { grid-row: auto; grid-template-rows: none; }
+  .pick__name, .pick__stats, .pick__traits { grid-row: auto; }
   .pick { min-height: 0; gap: 0; align-content: center; padding: var(--space-xs) var(--space-sm) var(--space-xs) calc(27% + var(--space-sm)); line-height: 1.3; }
   .pick img, .pick--runner img { width: 27%; height: 100%; aspect-ratio: auto; object-fit: cover; object-position: 50% 12%; transform: none; mask-image: linear-gradient(90deg, var(--color-ink) 62%, transparent); }
   .pick::after { background: linear-gradient(90deg, transparent 22%, color-mix(in oklab, var(--color-paper) 80%, transparent) 38%, var(--color-paper)); }
@@ -484,7 +488,8 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .seat { grid-template-columns: auto minmax(0, 1fr) auto; padding: var(--space-2xs) var(--space-xs); gap: var(--space-xs); }
   .seat__chars { display: none; }
   .seat .field__input { min-height: 36px; }
-  .pick { min-height: 0; padding: var(--space-xs); line-height: 1.3; }
+  .picks { --pick-art: 0px; }
+  .pick { padding: var(--space-xs); line-height: 1.3; }
   .pick::after { background: linear-gradient(180deg, transparent 10%, color-mix(in oklab, var(--color-paper) 88%, transparent) 45%, var(--color-paper)); }
   .pick__name { font-size: var(--text-md); }
   .pick__traits { font-size: var(--text-xs); }
@@ -517,11 +522,26 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
 @media (min-width: 40.01rem) and (max-height: 50rem) and (min-height: 34.01rem) {
   .screen--lobby { padding-block: calc(var(--top-h) + var(--space-sm)) var(--space-md); }
   .lobby { gap: var(--space-md); }
-  .pick { min-height: 15rem; }
+  .picks { --pick-art: 8rem; }
 }
 /* Al desplegar «Unirme con código» en pantallas bajas, el lema y la partida local dejan sitio al código */
 @media (max-height: 44rem) {
   .title__card:has(#joinBox:not([hidden])) :is(.title__lead, .title__local) { display: none; }
+}
+/* Tablet y móvil: Registro y Chat solo se despliegan al tocarlos, y la marca de la partida es un icono */
+@media (max-width: 64rem), (pointer: coarse), (max-height: 34rem) {
+  .log__list { display: none; }
+  .log.is-open .log__list { display: flex; }
+  body[data-screen="scr-game"] .wordmark { width: 44px; height: 44px; justify-content: center; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); background: var(--panel); }
+  body[data-screen="scr-game"] .wordmark__text { display: none; }
+  body[data-screen="scr-game"] .wordmark__icon { display: block; }
+}
+#endTurnBtn { gap: 0.3em; } /* «Terminar» y «turno» separados como un espacio normal */
+@media (max-width: 23rem) { .end__long { display: none; } }
+/* Dedos en lugar de ratón: objetivos táctiles de 44 px */
+@media (pointer: coarse) {
+  .log__toggle { min-height: 44px; }
+  .chat__input, .chat__send { min-height: 44px; }
 }
 /* ---------- Móvil (vertical u horizontal) ---------- */
 @media (max-width: 40rem), (max-height: 34rem) {
@@ -529,14 +549,16 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .t-long { display: none; }
   .t-short { display: inline; }
   .wordmark { font-size: var(--text-md); }
-  /* En el tablero, todos los botones a la misma altura: 40 px */
-  .top__tools .btn, .top .icon-btn, body[data-screen="scr-game"] .wordmark { min-height: 40px; height: 40px; }
-  .top .icon-btn, body[data-screen="scr-game"] .wordmark { width: 40px; }
-  .actions { gap: var(--space-2xs); }
-  .actions .icon-btn { width: 40px; height: 40px; }
-  .actions .btn { min-height: 40px; height: 40px; padding-inline: var(--space-sm); font-size: var(--text-sm); }
-  .log__bar { gap: var(--space-2xs); }
-  .log__toggle { position: relative; width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  /* En el tablero, todos los botones con la misma caja exacta: --hud (40 px) de alto, cuadrados los de icono */
+  :root { --hud: 40px; --hud-gap: var(--space-xs); }
+  .top__tools .btn, .top .icon-btn, body[data-screen="scr-game"] .wordmark,
+  .actions .icon-btn, .actions .btn, .log__toggle { box-sizing: border-box; height: var(--hud); min-height: var(--hud); max-height: var(--hud); }
+  .top .icon-btn, body[data-screen="scr-game"] .wordmark, .actions .icon-btn, .log__toggle { width: var(--hud); min-width: var(--hud); padding: 0; }
+  .top__tools { gap: var(--hud-gap); }
+  .actions { gap: var(--hud-gap); }
+  .actions .btn { padding-inline: var(--space-sm); font-size: var(--text-sm); }
+  .log__bar { gap: var(--hud-gap); }
+  .log__toggle { position: relative; justify-content: center; }
   .log__txt { display: none; }
   .log__icon { display: block; }
   .log__badge { position: absolute; top: -6px; right: -6px; }
@@ -560,6 +582,9 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .lobby__hint { margin: 0; line-height: 1.35; }
 }
 @media (max-width: 40rem) {
+  /* Fila inferior del tablero: seis botones con el mismo hueco entre todos; «Terminar turno» ocupa el resto */
+  .actions { left: calc(var(--gutter) + 3 * var(--hud) + 3 * var(--hud-gap)); right: var(--gutter); }
+  .actions .btn { flex: 1; }
   .screen--title { align-content: safe center; padding-bottom: var(--space-xl); }
   .title__card { gap: clamp(var(--space-md), 3svh, var(--space-xl)); }
   .title__form { gap: clamp(var(--space-sm), 2svh, var(--space-md)); }
@@ -586,21 +611,6 @@ button.pick:hover:not([disabled]) { border-color: var(--op); transform: translat
   .turn { top: calc((var(--top-h) - 40px) / 2); left: calc(var(--gutter) + 40px + var(--space-xs)); height: 40px; padding: 0 var(--space-sm); display: flex; align-items: center; gap: var(--space-sm); z-index: calc(var(--z-sticky-nav) + 1); }
   .turn__name { font-size: var(--text-sm); }
   .turn__moves { font-size: var(--text-xs); }
-}
-/* Tablet y móvil: Registro y Chat solo se despliegan al tocarlos, y la marca de la partida es un icono */
-@media (max-width: 64rem), (pointer: coarse), (max-height: 34rem) {
-  .log__list { display: none; }
-  .log.is-open .log__list { display: flex; }
-  body[data-screen="scr-game"] .wordmark { width: 44px; height: 44px; justify-content: center; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); background: var(--panel); }
-  body[data-screen="scr-game"] .wordmark__text { display: none; }
-  body[data-screen="scr-game"] .wordmark__icon { display: block; }
-}
-#endTurnBtn { gap: 0.3em; } /* «Terminar» y «turno» separados como un espacio normal */
-@media (max-width: 23rem) { .end__long { display: none; } }
-/* Dedos en lugar de ratón: objetivos táctiles de 44 px */
-@media (pointer: coarse) {
-  .log__toggle { min-height: 44px; }
-  .chat__input, .chat__send { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cube, .flipcard img, .flipcard::after, .player__bar::after { transition: none; }
