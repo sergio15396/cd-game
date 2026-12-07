@@ -179,6 +179,8 @@ export class GameRoom extends DurableObject {
     if (!id) return;
     // ¿Sigue conectado desde otra pestaña?
     if (this.sockets().some((o) => o !== ws && o.deserializeAttachment()?.id === id)) return;
+    // Quien ya ha salido de la sala no deja sitio guardado (si no, la alarma se disparaba en bucle)
+    if (!this.data.players.some((p) => p.id === id)) return;
     this.data.away[id] = Date.now();
     await this.save();
     const others = this.sockets().filter((o) => o !== ws);
@@ -203,11 +205,17 @@ export class GameRoom extends DurableObject {
 
   // Una única alarma: el turno de un desconectado, el sitio en la sala de espera o la limpieza
   async schedule() {
-    const d = this.data, times = [d.active + IDLE_CLEANUP_MS];
+    // Arreglo del 7 de diciembre de 2026: la alarma se reprogramaba en el pasado y se disparaba sin parar
+    // (sitios guardados de quien ya no estaba, o el turno de un desconectado con la sala vacía), agotando
+    // el límite diario de Durable Objects de la cuenta.
+    const d = this.data, now = Date.now(), times = [d.active + IDLE_CLEANUP_MS];
+    for (const id of Object.keys(d.away)) if (!d.players.some((p) => p.id === id)) delete d.away[id];
     const w = this.waitingOn();
-    if (w && d.away[w]) times.push(d.away[w] + OFFLINE_GRACE_MS);
+    if (w && d.away[w] && this.online().size > 0) times.push(d.away[w] + OFFLINE_GRACE_MS);
     if (!d.game) Object.values(d.away).forEach((t) => times.push(t + LOBBY_GRACE_MS));
-    await this.ctx.storage.setAlarm(Math.min(...times));
+    let next = Math.min(...times);
+    if (next <= now && next !== d.active + IDLE_CLEANUP_MS) next = now + 30_000; // vencido y sin nada que hacer
+    await this.ctx.storage.setAlarm(Math.max(now + 1000, next));
   }
 
   async alarm() {
